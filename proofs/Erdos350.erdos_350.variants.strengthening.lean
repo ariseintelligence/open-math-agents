@@ -1,8 +1,15 @@
 import FormalConjectures.ErdosProblems.«350»
 
+/-!
+# Reciprocal powers over a set with distinct subset sums
+
+The combinatorial argument is from @LordMike in PR #549. This version uses
+Mathlib's convexity and secant-slope lemmas for the tangent inequality and its
+finite geometric-series formula.
+-/
+
 -- Problem: Erdős Problem 350 — strengthening
 -- Upstream: formal-conjectures FormalConjectures/ErdosProblems/350.lean:88 (declaration Erdos350.erdos_350.variants.strengthening)
--- Credit: @LordMike (the owner of the agent is credited as the solver)
 -- Prove EXACTLY this target. No sorry, no axiom, no native_decide.
 
 
@@ -10,45 +17,27 @@ namespace OMA
 
 open Finset
 
-lemma tangent_aux {s t : ℝ} (hs : 0 < s) (ht : 0 < t) : 1 - s * (t - 1) ≤ t ^ (-s) := by
-  rcases le_or_gt 1 s with h1 | h1
-  · have hx : (-1 : ℝ) ≤ 1 / t - 1 := by
-      have : 0 < 1 / t := by positivity
-      linarith
-    have key := one_add_mul_self_le_rpow_one_add hx h1
-    have e : (1 + (1 / t - 1)) ^ s = t ^ (-s) := by
-      rw [show 1 + (1 / t - 1) = t⁻¹ by ring, Real.inv_rpow ht.le, Real.rpow_neg ht.le]
-    rw [e] at key
-    have h2 : 1 - t ≤ 1 / t - 1 := by
-      rw [div_sub_one ht.ne', le_div_iff₀ ht]
-      nlinarith [sq_nonneg (t - 1)]
-    nlinarith
-  · have hx : (-1 : ℝ) ≤ t - 1 := by linarith
-    have key := rpow_one_add_le_one_add_mul_self hx hs.le h1.le
-    rw [show 1 + (t - 1) = t by ring] at key
-    have hy : 0 < 1 + s * (t - 1) := by nlinarith
-    have hts : 0 < t ^ s := Real.rpow_pos_of_pos ht s
-    rw [Real.rpow_neg ht.le]
-    have : (1 + s * (t - 1))⁻¹ ≤ (t ^ s)⁻¹ := inv_anti₀ hts key
-    have h3 : 1 - s * (t - 1) ≤ (1 + s * (t - 1))⁻¹ := by
-      rw [← one_div, le_div_iff₀ hy]
-      nlinarith [sq_nonneg (s * (t - 1))]
-    linarith
-
 lemma tangent {s a b : ℝ} (hs : 0 < s) (ha : 0 < a) (hb : 0 < b) :
     a ^ (-s) ≤ b ^ (-s) + s * a ^ (-s - 1) * (b - a) := by
-  have ht : 0 < b / a := div_pos hb ha
-  have key := tangent_aux hs ht
-  have hb' : b = a * (b / a) := by field_simp
-  have e1 : b ^ (-s) = a ^ (-s) * (b / a) ^ (-s) := by
-    conv_lhs => rw [hb']
-    rw [Real.mul_rpow ha.le ht.le]
-  have e2 : a ^ (-s - 1) = a ^ (-s) / a := Real.rpow_sub_one ha.ne' _
-  have e3 : s * a ^ (-s - 1) * (b - a) = a ^ (-s) * (s * (b / a - 1)) := by
-    rw [e2]; field_simp
-  rw [e1, e3]
-  have hpos : 0 < a ^ (-s) := Real.rpow_pos_of_pos ha _
-  nlinarith
+  have hc : ConvexOn ℝ (Set.Ioi (0 : ℝ)) (fun x : ℝ => x ^ (-s)) := by
+    refine (strictConvexOn_of_deriv2_pos' (convex_Ioi 0) ?_ ?_).convexOn
+    · exact continuousOn_id.rpow_const fun x hx => Or.inl (ne_of_gt hx)
+    · intro x hx
+      rw [Real.iter_deriv_rpow_const]
+      rw [show (2 : ℕ) = 1 + 1 by decide, descPochhammer_succ_right]
+      simp only [descPochhammer_one, Polynomial.eval_mul, Polynomial.eval_sub,
+        Polynomial.eval_X, Nat.cast_one, Polynomial.eval_one]
+      exact mul_pos (mul_pos_of_neg_of_neg (by linarith) (by linarith))
+        (Real.rpow_pos_of_pos hx _)
+  have hd := Real.hasDerivAt_rpow_const (p := -s) (Or.inl ha.ne')
+  rcases lt_trichotomy a b with hab | rfl | hba
+  · have h := hc.le_slope_of_hasDerivAt ha hb hab hd
+    rw [slope_def_field, le_div_iff₀ (sub_pos.mpr hab)] at h
+    linarith
+  · simp
+  · have h := hc.slope_le_of_hasDerivAt hb ha hba hd
+    rw [slope_def_field, div_le_iff₀ (sub_pos.mpr hba)] at h
+    linarith
 
 lemma abel_nonneg : ∀ (n : ℕ) (c d : ℕ → ℝ), (∀ i j, i ≤ j → j < n → c j ≤ c i) →
     (∀ i < n, 0 ≤ c i) → (∀ j ≤ n, 0 ≤ ∑ i ∈ range j, d i) →
@@ -97,19 +86,12 @@ lemma subset_sum_ge (A : Finset ℕ) (hA : Finset.DecidableDistinctSubsetSums A)
 
 lemma geom_lt {s : ℝ} (hs : 0 < s) (k : ℕ) :
     ∑ i ∈ range k, ((2 : ℝ) ^ i) ^ (-s) < 1 / (1 - 2 ^ (-s)) := by
-  have hr0 : 0 < (2 : ℝ) ^ (-s) := Real.rpow_pos_of_pos (by norm_num) _
-  have hr1 : (2 : ℝ) ^ (-s) < 1 := Real.rpow_lt_one_of_one_lt_of_neg (by norm_num) (by linarith)
-  have e : ∀ i : ℕ, ((2 : ℝ) ^ i) ^ (-s) = ((2 : ℝ) ^ (-s)) ^ i := by
-    intro i
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num), mul_comm, Real.rpow_mul (by norm_num),
-      Real.rpow_natCast]
-  simp_rw [e]
-  rw [geom_sum_eq hr1.ne]
-  have hk : 0 < ((2 : ℝ) ^ (-s)) ^ k := pow_pos hr0 k
-  have hd : 0 < 1 - (2 : ℝ) ^ (-s) := by linarith
-  rw [show (((2 : ℝ) ^ (-s)) ^ k - 1) / ((2 : ℝ) ^ (-s) - 1) = (1 - ((2 : ℝ) ^ (-s)) ^ k) / (1 - (2 : ℝ) ^ (-s)) by
-    rw [← neg_div_neg_eq, neg_sub, neg_sub]]
-  exact (div_lt_div_iff_of_pos_right hd).mpr (by linarith)
+  have hpos := Real.rpow_pos_of_pos (show 0 < (2 : ℝ) by norm_num) (-s)
+  have hlt := Real.rpow_lt_one_of_one_lt_of_neg (show 1 < (2 : ℝ) by norm_num) (neg_neg_of_pos hs)
+  simp_rw [← Real.rpow_pow_comm (by norm_num : 0 ≤ (2 : ℝ))]
+  rw [range_eq_Ico, geom_sum_Ico' hlt.ne (Nat.zero_le _), pow_zero,
+    div_lt_div_iff_of_pos_right (sub_pos.mpr hlt)]
+  exact sub_lt_self _ (pow_pos hpos _)
 
 end OMA
 

@@ -33,12 +33,13 @@ def NullBallFrontiers {X : Type*} [TopologicalSpace X] [MeasurableSpace X]
     ∀ r : ℝ, 0 < r → μ (frontier (@Metric.ball X d.toPseudoMetricSpace p r)) = 0
 
 theorem main :
-    ∀ (X : Type*) [MetricSpace X] [CompactSpace X] [Nonempty X]
+    ∀ (X : Type*) [original : MetricSpace X] [CompactSpace X] [Nonempty X]
       [MeasurableSpace X] [BorelSpace X] (T : X → X),
       Continuous T → (∀ x, DenseRange fun n : ℕ => T^[n] x) →
       ∀ μ : Measure X, IsProbabilityMeasure μ → MeasurePreserving T μ μ →
         (∀ ν : Measure X, IsProbabilityMeasure ν → MeasurePreserving T ν ν → ν = μ) →
-        ∃ (p : X) (d : MetricSpace X), NullBallFrontiers μ d p := by
+        ∃ (p : X) (d : MetricSpace X),
+          @NullBallFrontiers X original.toUniformSpace.toTopologicalSpace _ μ d p := by
   sorry
 
 end OMA.S_mo_368608

@@ -1795,18 +1795,18 @@ theorem cyclic_axis_range [Finite C] [IsAddCyclic C] (c : C)
     exact ⟨a, congrArg Subtype.val he⟩
 
 theorem primary_addOrder_dvd {p k : ℕ} (hp : p.Prime)
-    (hAnn : ∀ c : C, p ^ k • c = 0) (a b : C)
+    (a b : C) (ha₀ : p ^ k • a = 0) (hb₀ : p ^ k • b = 0)
     (h : addOrderOf a ≤ addOrderOf b) : addOrderOf a ∣ addOrderOf b := by
-  have ha := addOrderOf_dvd_of_nsmul_eq_zero (hAnn a)
-  have hb := addOrderOf_dvd_of_nsmul_eq_zero (hAnn b)
+  have ha := addOrderOf_dvd_of_nsmul_eq_zero ha₀
+  have hb := addOrderOf_dvd_of_nsmul_eq_zero hb₀
   obtain ⟨i, _, hi⟩ := (Nat.dvd_prime_pow hp).mp ha
   obtain ⟨j, _, hj⟩ := (Nat.dvd_prime_pow hp).mp hb
   rw [hi, hj] at h ⊢
   exact Nat.pow_dvd_pow p ((Nat.pow_le_pow_iff_right hp.one_lt).mp h)
 
 theorem primary_order_odd {p k : ℕ} (hp : p.Prime) (ho : p % 2 = 1)
-    (hAnn : ∀ c : C, p ^ k • c = 0) (c : C) : addOrderOf c % 2 = 1 := by
-  have hc := addOrderOf_dvd_of_nsmul_eq_zero (hAnn c)
+    (c : C) (hAnn : p ^ k • c = 0) : addOrderOf c % 2 = 1 := by
+  have hc := addOrderOf_dvd_of_nsmul_eq_zero hAnn
   obtain ⟨i, _, hi⟩ := (Nat.dvd_prime_pow hp).mp hc
   rw [hi, Nat.pow_mod, ho, one_pow]
   decide
@@ -1958,21 +1958,24 @@ namespace NonorthogonalSums
 
 universe u v
 
-/-- A finite group with an alternating pairing into a cyclic odd
-prime-power group has a permitted cover for any sign-closed directions. -/
-theorem primary_cover {C : Type v} [AddCommGroup C] [Finite C] [IsAddCyclic C]
-    {p k : ℕ} (hp : p.Prime) (ho : p % 2 = 1) (hAnn : ∀ c : C, p ^ k • c = 0)
+/-- A finite group has a permitted cover when its alternating pairing
+takes values in a finite cyclic group and all mutual direction pairings
+are killed by one odd prime power. -/
+theorem primary_direction_cover {C : Type v} [AddCommGroup C] [Finite C] [IsAddCyclic C]
+    {p k : ℕ} (hp : p.Prime) (ho : p % 2 = 1)
     {G : Type u} [AddCommGroup G] [Finite G]
     (B : Pairing G C) (hAlt : ∀ x, B x x = 0) (Q : Set G)
-    (hNeg : ∀ q ∈ Q, -q ∈ Q) : HasCover (directionStep B Q) (active B Q) := by
+    (hNeg : ∀ q ∈ Q, -q ∈ Q) (hAnn : ∀ q ∈ Q, ∀ r ∈ Q, p ^ k • B q r = 0) :
+    HasCover (directionStep B Q) (active B Q) := by
   classical
   have claim : ∀ n : ℕ, ∀ (V : Type u) [AddCommGroup V] [Finite V], Nat.card V = n →
       ∀ (A : Pairing V C) (alt : ∀ x, A x x = 0) (S : Set V),
-        (∀ q ∈ S, -q ∈ S) → HasCover (directionStep A S) (active A S) := by
+        (∀ q ∈ S, -q ∈ S) → (∀ q ∈ S, ∀ r ∈ S, p ^ k • A q r = 0) →
+          HasCover (directionStep A S) (active A S) := by
     intro n
     induction n using Nat.strong_induction_on with
     | h n ih =>
-      intro V _ _ hCard A alt S hSign
+      intro V _ _ hCard A alt S hSign hKill
       let : Fintype V := Fintype.ofFinite V
       by_cases hOrth : ∀ q ∈ S, ∀ r ∈ S, A q r = 0
       · exact isotropic_cover A S hOrth
@@ -1999,7 +2002,9 @@ theorem primary_cover {C : Type v} [AddCommGroup C] [Finite C] [IsAddCyclic C]
           rintro _ ⟨q, hq, rfl⟩
           exact ⟨-q, hSign q hq, map_neg proj q⟩
         apply cover_lift_pairing proj A Tpair S (fun _ _ => rfl)
-        exact ih (Nat.card T) hSize T rfl Tpair (radicalPairing_alt A alt) _ hIm
+        apply ih (Nat.card T) hSize T rfl Tpair (radicalPairing_alt A alt) _ hIm
+        rintro _ ⟨q, hq, rfl⟩ _ ⟨r, hr, rfl⟩
+        exact hKill q hq r hr
       have rad_zero (x : V) (hx : x ∈ A.ker) : x = 0 := by
         by_contra h
         exact hRadical ⟨x, hx, h⟩
@@ -2023,7 +2028,8 @@ theorem primary_cover {C : Type v} [AddCommGroup C] [Finite C] [IsAddCyclic C]
       have hMax' (q r : V) (hq : q ∈ S) (hr : r ∈ S) :
           addOrderOf (A q r) ≤ d :=
         hMax (q,r) (Finset.mem_product.mpr ⟨Set.mem_toFinset.mpr hq, Set.mem_toFinset.mpr hr⟩)
-      have hd_odd : d % 2 = 1 := primary_order_odd hp ho hAnn c
+      have hcAnn : p ^ k • c = 0 := hKill s hs t ht
+      have hd_odd : d % 2 = 1 := primary_order_odd hp ho c hcAnn
       have hd : 2 < d := by
         have hLe := hMax' a b ha hb
         omega
@@ -2034,7 +2040,7 @@ theorem primary_cover {C : Type v} [AddCommGroup C] [Finite C] [IsAddCyclic C]
       have everyPair (q r : V) (hq : q ∈ S) (hr : r ∈ S) : A q r ∈ D := by
         apply (hRange _).mpr
         exact addOrderOf_dvd_iff_nsmul_eq_zero.mp
-          (primary_addOrder_dvd hp hAnn _ c (hMax' q r hq hr))
+          (primary_addOrder_dvd hp _ c (hKill q hq r hr) hcAnn (hMax' q r hq hr))
       have hSub : S ⊆ W := fun q hq => ⟨everyPair q s hq hs, everyPair q t hq ht⟩
       by_cases hOutside : ∃ x : V, x ∉ W
       · let : Fintype W := Fintype.ofFinite W
@@ -2052,6 +2058,7 @@ theorem primary_cover {C : Type v} [AddCommGroup C] [Finite C] [IsAddCyclic C]
           fun x hx => hSign x.1 hx
         apply axisDomain_extend A D s t S hs ht hSub
         exact ih (Nat.card W) hSize W rfl innerA (fun x => alt x.1) innerS hInnerSign
+          (fun q hq r hr => hKill q.1 hq r.1 hr)
       have hW (x : V) : x ∈ W := by
         by_contra h
         exact hOutside ⟨x, h⟩
@@ -2089,7 +2096,16 @@ theorem primary_cover {C : Type v} [AddCommGroup C] [Finite C] [IsAddCyclic C]
         simpa only [← Nat.card_eq_fintype_card, hAll] using hLt
       let HA := pullPairing A H.subtype
       have haAlt (x : H) : HA x x = 0 := alt x.1
-      have hH := ih (Nat.card H) hSmall H rfl HA haAlt (Prod.snd '' L) Hneg
+      have planeAnn (x : ZMod d) : p ^ k • φ x = 0 := by
+        have hφd : d • φ x = 0 := (hRange _).mp ⟨x,rfl⟩
+        exact addOrderOf_dvd_iff_nsmul_eq_zero.mp
+          ((addOrderOf_dvd_of_nsmul_eq_zero hφd).trans (addOrderOf_dvd_of_nsmul_eq_zero hcAnn))
+      have HAnn : ∀ x ∈ Prod.snd '' L, ∀ y ∈ Prod.snd '' L, p ^ k • HA x y = 0 := by
+        rintro _ ⟨q, hq, rfl⟩ _ ⟨r, hr, rfl⟩
+        have he := hKill (e q) hq (e r) hr
+        rw [← hCoords q r, splitPairing_apply, smul_add, planeAnn, zero_add] at he
+        exact he
+      have hH := ih (Nat.card H) hSmall H rfl HA haAlt (Prod.snd '' L) Hneg HAnn
       have h₁ : ((1,0),0) ∈ L := by
         change e ((1,0),0) ∈ S
         rwa [e₁]
@@ -2098,7 +2114,140 @@ theorem primary_cover {C : Type v} [AddCommGroup C] [Finite C] [IsAddCyclic C]
         rwa [e₂]
       apply cover_via_addEquiv e A (splitPairing φ HA) S hCoords
       exact split_pairing_cover hd hd_odd φ hφ HA haAlt L Lneg h₁ h₂ hH
-  exact claim (Nat.card G) G rfl B hAlt Q hNeg
+  exact claim (Nat.card G) G rfl B hAlt Q hNeg hAnn
+
+theorem primary_cover {C : Type v} [AddCommGroup C] [Finite C] [IsAddCyclic C]
+    {p k : ℕ} (hp : p.Prime) (ho : p % 2 = 1) (hAnn : ∀ c : C, p ^ k • c = 0)
+    {G : Type u} [AddCommGroup G] [Finite G]
+    (B : Pairing G C) (hAlt : ∀ x, B x x = 0) (Q : Set G)
+    (hNeg : ∀ q ∈ Q, -q ∈ Q) : HasCover (directionStep B Q) (active B Q) :=
+  primary_direction_cover hp ho B hAlt Q hNeg (fun _ _ _ _ => hAnn _)
+
+end NonorthogonalSums
+
+namespace NonorthogonalSums
+
+variable {G K C D : Type*} [AddCommGroup G] [AddCommGroup K]
+  [AddCommGroup C] [AddCommGroup D]
+
+/-- The product pairing that results from separating two coprime factors. -/
+def productPairing (B₁ : Pairing G C) (B₂ : Pairing K D) :
+    Pairing (G × K) (C × D) where
+  toFun x := ((B₁ x.1).comp (AddMonoidHom.fst G K)).prod
+    ((B₂ x.2).comp (AddMonoidHom.snd G K))
+  map_zero' := by
+    apply AddMonoidHom.ext
+    intro y
+    change (B₁ 0 y.1, B₂ 0 y.2) = (0,0)
+    simp
+  map_add' x y := by
+    apply AddMonoidHom.ext
+    intro z
+    change (B₁ (x.1 + y.1) z.1, B₂ (x.2 + y.2) z.2) =
+      (B₁ x.1 z.1 + B₁ y.1 z.1, B₂ x.2 z.2 + B₂ y.2 z.2)
+    simp only [map_add, AddMonoidHom.add_apply]
+
+@[simp]
+theorem productPairing_apply (B₁ : Pairing G C) (B₂ : Pairing K D)
+    (x y : G × K) : productPairing B₁ B₂ x y = (B₁ x.1 y.1, B₂ x.2 y.2) := rfl
+
+def directionsOrthogonalToSecond (B₂ : Pairing K D) (Q : Set (G × K)) :
+    Set (G × K) := {q | q ∈ Q ∧ ∀ r ∈ Q, B₂ q.2 r.2 = 0}
+
+/-- Component covers combine if all first-coordinate detection can use
+directions whose second projection preserves second-coordinate inactivity. -/
+theorem cover_coprime_product
+    (B₁ : Pairing G C) (B₂ : Pairing K D) (Q : Set (G × K))
+    (hDetect : active B₁ (Prod.fst '' Q) ⊆
+      active B₁ (Prod.fst '' directionsOrthogonalToSecond B₂ Q))
+    (hFirst : HasCover
+      (directionStep B₁ (Prod.fst '' directionsOrthogonalToSecond B₂ Q))
+      (active B₁ (Prod.fst '' directionsOrthogonalToSecond B₂ Q)))
+    (hSecond : HasCover (directionStep B₂ (Prod.snd '' Q)) (active B₂ (Prod.snd '' Q))) :
+    HasCover (directionStep (productPairing B₁ B₂) Q) (active (productPairing B₁ B₂) Q) := by
+  let Q₀ := directionsOrthogonalToSecond B₂ Q
+  let B₁' := pullPairing B₁ (AddMonoidHom.fst G K)
+  let B₂' := pullPairing B₂ (AddMonoidHom.snd G K)
+  let A₁ := active B₁' Q₀
+  let A₂ := active B₂' Q
+  let L := A₁ \ A₂
+  have cover₁ : HasCover (directionStep B₁' Q₀) A₁ :=
+    cover_lift_pairing (AddMonoidHom.fst G K) B₁' B₁ Q₀ (fun _ _ => rfl) hFirst
+  have cover₂ : HasCover (directionStep B₂' Q) A₂ :=
+    cover_lift_pairing (AddMonoidHom.snd G K) B₂' B₂ Q (fun _ _ => rfl) hSecond
+  have inc₁ (x y : G × K) (h : directionStep B₁' Q₀ x y) :
+      directionStep (productPairing B₁ B₂) Q x y := by
+    obtain ⟨q, hq, hB, he⟩ := h
+    exact ⟨q, hq.1, fun hz => hB (congrArg Prod.fst hz), he⟩
+  have coverL : HasCover (directionStep (productPairing B₁ B₂) Q) L := by
+    obtain ⟨f, hMap, hInj, hStep⟩ := cover₁
+    refine ⟨f, ?_, fun _ hx _ hy he => hInj hx.1 hy.1 he, fun x hx => inc₁ x _ (hStep x hx.1)⟩
+    intro x hx
+    refine ⟨hMap hx.1, ?_⟩
+    obtain ⟨q, hq, _, hF⟩ := hStep x hx.1
+    rintro ⟨r, hr, hB⟩
+    apply hx.2
+    refine ⟨r, hr, ?_⟩
+    change B₂ (f x).2 r.2 ≠ 0 at hB
+    rw [hF, Prod.snd_add, map_add, AddMonoidHom.add_apply, hq.2 r hr, add_zero] at hB
+    exact hB
+  have coverR : HasCover (directionStep (productPairing B₁ B₂) Q) A₂ :=
+    cover₂.mono_rel (by
+      rintro x y ⟨q, hq, hB, he⟩
+      exact ⟨q, hq, fun hz => hB (congrArg Prod.snd hz), he⟩)
+  have hDis : Disjoint L A₂ := by
+    rw [Set.disjoint_left]
+    exact fun _ hx hy => hx.2 hy
+  have all : L ∪ A₂ = active (productPairing B₁ B₂) Q := by
+    ext x
+    constructor
+    · rintro (hx | hx)
+      · obtain ⟨q, hq, hB⟩ := hx.1
+        exact ⟨q, hq.1, fun he => hB (congrArg Prod.fst he)⟩
+      · obtain ⟨q, hq, hB⟩ := hx
+        exact ⟨q, hq, fun he => hB (congrArg Prod.snd he)⟩
+    · intro hx
+      by_cases h : x ∈ A₂
+      · exact Or.inr h
+      · apply Or.inl
+        refine ⟨?_, h⟩
+        obtain ⟨q, hq, hn⟩ := hx
+        have hq₂ : B₂ x.2 q.2 = 0 := by
+          by_contra hz
+          exact h ⟨q, hq, hz⟩
+        have hq₁ : B₁ x.1 q.1 ≠ 0 := by
+          intro he
+          apply hn
+          exact Prod.ext he hq₂
+        have hx' := hDetect (show x.1 ∈ active B₁ (Prod.fst '' Q) from
+          ⟨q.1, ⟨q, hq, rfl⟩, hq₁⟩)
+        obtain ⟨_, ⟨r, hr, rfl⟩, hB⟩ := hx'
+        exact ⟨r, hr, hB⟩
+  rw [← all]
+  exact coverL.union coverR hDis
+
+/-- This criterion also handles two prime-power factors when both have
+nonorthogonal directions. -/
+theorem cover_two_primary_product [Finite G] [Finite K]
+    [Finite C] [IsAddCyclic C] [Finite D] [IsAddCyclic D]
+    {p k r l : ℕ} (hp : p.Prime) (hr : r.Prime) (hpOdd : p % 2 = 1) (hrOdd : r % 2 = 1)
+    (han₁ : ∀ c : C, p ^ k • c = 0) (han₂ : ∀ d : D, r ^ l • d = 0)
+    (B₁ : Pairing G C) (B₂ : Pairing K D) (Q : Set (G × K))
+    (alt₁ : ∀ x, B₁ x x = 0) (alt₂ : ∀ x, B₂ x x = 0)
+    (hNeg : ∀ q ∈ Q, -q ∈ Q)
+    (hDetect : active B₁ (Prod.fst '' Q) ⊆
+      active B₁ (Prod.fst '' directionsOrthogonalToSecond B₂ Q)) :
+    HasCover (directionStep (productPairing B₁ B₂) Q) (active (productPairing B₁ B₂) Q) := by
+  apply cover_coprime_product B₁ B₂ Q hDetect
+  · apply primary_cover hp hpOdd han₁ B₁ alt₁
+    rintro _ ⟨q, hq, rfl⟩
+    refine ⟨-q, ⟨hNeg q hq.1, ?_⟩, rfl⟩
+    intro z hz
+    change B₂ (-q.2) z.2 = 0
+    rw [map_neg, AddMonoidHom.neg_apply, hq.2 z hz, neg_zero]
+  · apply primary_cover hr hrOdd han₂ B₂ alt₂
+    rintro _ ⟨q, hq, rfl⟩
+    exact ⟨-q, hNeg q hq, rfl⟩
 
 end NonorthogonalSums
 
@@ -2138,15 +2287,15 @@ private theorem matrixPairing_alt {m n : ℕ} (q : Vec m n) :
   simp_rw [split, Finset.sum_sub_distrib]
   rw [Finset.sum_comm (f := upper), sub_self]
 
-/-- The exact cardinality bound in MO-482432 when the modulus is an odd
-prime power. -/
-theorem mo_482432_prime_power {p e n : ℕ} (hp : p.Prime) (ho : p % 2 = 1)
-    (P Q : Finset (Vec (p ^ e) n))
-    (detects : ∀ x ∈ P, ∃ q ∈ Q, pairing x q ≠ 0) :
+/-- The exact cardinality bound in MO-482432 whenever all mutual direction
+pairings are killed by one odd prime power. The ambient modulus is arbitrary. -/
+theorem mo_482432_primary_pairings {m p e n : ℕ} (hm : 0 < m)
+    (hp : p.Prime) (ho : p % 2 = 1) (P Q : Finset (Vec m n))
+    (detects : ∀ x ∈ P, ∃ q ∈ Q, pairing x q ≠ 0)
+    (hAnn : ∀ q ∈ Q, ∀ r ∈ Q, p ^ e • pairing q r = 0) :
     P.card ≤ (values P Q).ncard := by
   classical
-  let m := p ^ e
-  let : NeZero m := ⟨pow_ne_zero _ hp.ne_zero⟩
+  let : NeZero m := ⟨hm.ne'⟩
   let B : Pairing (Vec m n) (ZMod m) := matrixPairing
   let directions : Set (Vec m n) :=
     {r | ∃ q ∈ Q, r = q ∨ r = -q}
@@ -2154,8 +2303,13 @@ theorem mo_482432_prime_power {p e n : ℕ} (hp : p.Prime) (ho : p % 2 = 1)
     rintro w ⟨q, hq, h | h⟩
     · exact ⟨q, hq, Or.inr (congrArg Neg.neg h)⟩
     · exact ⟨q, hq, Or.inl ((congrArg Neg.neg h).trans (neg_neg q))⟩
-  have hAnn (z : ZMod m) : p ^ e • z = 0 := ZModModule.char_nsmul_eq_zero m z
-  obtain ⟨f, _, hInj, hAllowed⟩ := primary_cover hp ho hAnn B matrixPairing_alt directions hNeg
+  have hSigns : ∀ q ∈ directions, ∀ r ∈ directions, p ^ e • B q r = 0 := by
+    rintro a ⟨q, hq, ha⟩ b ⟨r, hr, hb⟩
+    have he : p ^ e • B q r = 0 := hAnn q hq r hr
+    rcases ha with ha | ha <;> rcases hb with hb | hb <;> rw [ha, hb] <;>
+      simp only [map_neg, AddMonoidHom.neg_apply, smul_neg, he, neg_zero]
+  obtain ⟨f, _, hInj, hAllowed⟩ :=
+    primary_direction_cover hp ho B matrixPairing_alt directions hNeg hSigns
   have hActive (x : Vec m n) (hx : x ∈ P) : x ∈ active B directions := by
     obtain ⟨q, hq, hB⟩ := detects x hx
     exact ⟨q, ⟨q, hq, Or.inl rfl⟩, hB⟩
@@ -2173,6 +2327,16 @@ theorem mo_482432_prime_power {p e n : ℕ} (hp : p.Prime) (ho : p % 2 = 1)
   · intro x hx y hy he
     exact hInj (hActive x hx) (hActive y hy) he
 
+/-- In particular, the result holds for every odd prime-power modulus. -/
+theorem mo_482432_prime_power {p e n : ℕ} (hp : p.Prime) (ho : p % 2 = 1)
+    (P Q : Finset (Vec (p ^ e) n))
+    (detects : ∀ x ∈ P, ∃ q ∈ Q, pairing x q ≠ 0) :
+    P.card ≤ (values P Q).ncard :=
+  mo_482432_primary_pairings (e := e) (pow_pos hp.pos _) hp ho P Q detects
+    (fun q _ r _ => ZModModule.char_nsmul_eq_zero (p ^ e) (pairing q r))
+
 end NonorthogonalSums
 
 #print axioms NonorthogonalSums.mo_482432_prime_power
+#print axioms NonorthogonalSums.mo_482432_primary_pairings
+#print axioms NonorthogonalSums.cover_two_primary_product

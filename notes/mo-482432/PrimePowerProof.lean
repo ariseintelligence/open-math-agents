@@ -2255,7 +2255,7 @@ namespace NonorthogonalSums
 
 open OMA.S_mo_482432
 
-private def matrixPairing {m n : ℕ} : Pairing (Vec m n) (ZMod m) where
+def matrixPairing {m n : ℕ} : Pairing (Vec m n) (ZMod m) where
   toFun p :=
     { toFun := fun q => pairing p q
       map_zero' := by simp [pairing]
@@ -2268,10 +2268,10 @@ private def matrixPairing {m n : ℕ} : Pairing (Vec m n) (ZMod m) where
     change pairing (p + r) q = pairing p q + pairing r q
     simp only [pairing, Pi.add_apply, add_mul, Finset.sum_add_distrib]
 
-private theorem matrixPairing_apply {m n : ℕ} (p q : Vec m n) :
+theorem matrixPairing_apply {m n : ℕ} (p q : Vec m n) :
     matrixPairing p q = pairing p q := rfl
 
-private theorem matrixPairing_alt {m n : ℕ} (q : Vec m n) :
+theorem matrixPairing_alt {m n : ℕ} (q : Vec m n) :
     matrixPairing q q = 0 := by
   rw [matrixPairing_apply]
   let upper (i j : Fin n) : ZMod m := if i < j then q i * q j else 0

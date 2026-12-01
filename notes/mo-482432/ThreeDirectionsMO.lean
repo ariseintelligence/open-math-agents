@@ -83,7 +83,7 @@ private theorem exists_triple_of_card_le_three {N : Type*} [DecidableEq N]
   · obtain ⟨x,y,z,_,_,_,rfl⟩ := Finset.card_eq_three.mp h
     exact ⟨x,y,z,rfl⟩
 
-private theorem mem_signedTriple_iff {N : Type*} [AddCommGroup N] [DecidableEq N]
+theorem mem_signedTriple_iff {N : Type*} [AddCommGroup N] [DecidableEq N]
     {u v w q : N} :
     q ∈ signedTriple u v w ↔ ∃ z ∈ ({u,v,w} : Finset N), q = z ∨ q = -z := by
   simp only [signedTriple,adjoinSigned,Set.mem_ofPred_eq,Set.mem_empty_iff_false,false_or,
@@ -97,6 +97,32 @@ private theorem mem_signedTriple_iff {N : Type*} [AddCommGroup N] [DecidableEq N
     · exact ⟨u,Or.inl rfl,Or.inl h⟩
     · exact ⟨u,Or.inl rfl,Or.inr h⟩
   · rintro ⟨z,rfl | rfl | rfl,h⟩ <;> tauto
+
+/-- A cover for the signed directions in the original statement yields
+the corresponding inequality for the original sums and differences. -/
+theorem matrix_values_bound_of_cover {m n : ℕ} [NeZero m]
+    (P Q : Finset (Vec m n)) (A : Set (Vec m n))
+    (hDir : ∀ q, q ∈ A ↔ ∃ z ∈ Q, q = z ∨ q = -z)
+    (hCover : HasCover (directionStep matrixPairing A) (active matrixPairing A))
+    (detects : ∀ x ∈ P, ∃ q ∈ Q, pairing x q ≠ 0) : P.card ≤ (values P Q).ncard := by
+  classical
+  obtain ⟨f,_,hInj,hStep⟩ := hCover
+  have hActive (x : Vec m n) (hx : x ∈ P) : x ∈ active matrixPairing A := by
+    obtain ⟨q,hq,hB⟩ := detects x hx
+    exact ⟨q,(hDir q).mpr ⟨q,hq,Or.inl rfl⟩,hB⟩
+  rw [← Set.ncard_coe_finset]
+  refine Set.ncard_le_ncard_of_injOn f ?_ ?_
+  · intro x hx
+    obtain ⟨a,ha,hTest,hMove⟩ := hStep x (hActive x hx)
+    obtain ⟨q,hq,e | e⟩ := (hDir a).mp ha
+    · subst a
+      exact ⟨x,hx,q,hq,hTest,Or.inl hMove⟩
+    · subst a
+      refine ⟨x,hx,q,hq,?_,Or.inr ?_⟩
+      · simpa only [map_neg,neg_ne_zero,matrixPairing_apply] using hTest
+      · simpa only [sub_eq_add_neg] using hMove
+  · intro x hx y hy he
+    exact hInj (hActive x hx) (hActive y hy) he
 
 /-- MO-482432 in arbitrary dimension at the product of two distinct odd
 primes, provided the input direction set has at most three elements. -/
@@ -116,27 +142,11 @@ theorem mo_482432_two_prime_at_most_three {p r n : ℕ} (hp : p.Prime) (hr : r.P
     simp [hP]
   obtain ⟨u,v,w,hQ⟩ := exists_triple_of_card_le_three Q hEmpty hCard
   let A := signedTriple u v w
-  let B : Pairing (Vec (p*r) n) (ZMod (p*r)) := matrixPairing
   have hDir (q : Vec (p*r) n) : q ∈ A ↔ ∃ z ∈ Q, q = z ∨ q = -z := by
     rw [hQ]
     exact mem_signedTriple_iff
-  obtain ⟨f,_,hInj,hStep⟩ := cover_matrix_signedTriple hp hr cop hpOdd hrOdd u v w
-  have hActive (x : Vec (p*r) n) (hx : x ∈ P) : x ∈ active B A := by
-    obtain ⟨q,hq,hB⟩ := detects x hx
-    exact ⟨q,(hDir q).mpr ⟨q,hq,Or.inl rfl⟩,hB⟩
-  rw [← Set.ncard_coe_finset]
-  refine Set.ncard_le_ncard_of_injOn f ?_ ?_
-  · intro x hx
-    obtain ⟨a,ha,hTest,hMove⟩ := hStep x (hActive x hx)
-    obtain ⟨q,hq,e | e⟩ := (hDir a).mp ha
-    · subst a
-      exact ⟨x,hx,q,hq,hTest,Or.inl hMove⟩
-    · subst a
-      refine ⟨x,hx,q,hq,?_,Or.inr ?_⟩
-      · simpa only [map_neg,neg_ne_zero,matrixPairing_apply] using hTest
-      · simpa only [sub_eq_add_neg] using hMove
-  · intro x hx y hy he
-    exact hInj (hActive x hx) (hActive y hy) he
+  exact matrix_values_bound_of_cover P Q A hDir
+    (cover_matrix_signedTriple hp hr cop hpOdd hrOdd u v w) detects
 
 end NonorthogonalSums
 

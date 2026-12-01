@@ -83,14 +83,17 @@ def pairingMapValue (f : C →+ D) (B : Pairing G C) : Pairing G D where
 theorem pairingMapValue_apply (f : C →+ D) (B : Pairing G C) (x y : G) :
     pairingMapValue f B x y = f (B x y) := rfl
 
-private theorem cover_triple_full_order [Finite G] {m : ℕ} [NeZero m]
-    (hm : 2 < m) (hmOdd : m % 2 = 1) (hAnn : ∀ x : G, m • x = 0)
-    (B : Pairing G (ZMod m)) (hAlt : ∀ x, B x x = 0)
-    (u v w : G) (hOrd : addOrderOf (B u v) = m) :
+/-- When a plane split uses two of the three signed directions as its axes,
+the directions in the complement are isotropic. -/
+theorem cover_signedTriple_from_plane [Finite G] {d : ℕ} [NeZero d]
+    (hd : 2 < d) (hdOdd : d % 2 = 1) (B : Pairing G C) (hAlt : ∀ x, B x x = 0)
+    (u v w : G) (φ : ZMod d →+ C) (hφ : Function.Injective φ)
+    (H : AddSubgroup G) (e : (Grid d × H) ≃+ G)
+    (e₁ : e ((1,0),0) = u) (e₂ : e ((0,1),0) = v)
+    (hCoord : ∀ x y, splitPairing φ (pullPairing B H.subtype) x y = B (e x) (e y)) :
     HasCover (directionStep B (signedTriple u v w)) (active B (signedTriple u v w)) := by
-  obtain ⟨φ,hφ,H,e,e₁,e₂,hCoord⟩ := plane_split_full_order B hAlt u v (hAnn u) (hAnn v) hOrd
   let : Fintype H := Fintype.ofFinite H
-  let A : Pairing H (ZMod m) := pullPairing B H.subtype
+  let A : Pairing H C := pullPairing B H.subtype
   let Q := signedTriple u v w
   let T := e ⁻¹' Q
   let q := e.symm w
@@ -109,12 +112,20 @@ private theorem cover_triple_full_order [Finite G] {m : ℕ} [NeZero m]
   have hH : HasCover (directionStep A (Prod.snd '' T)) (active A (Prod.snd '' T)) := by
     have hSnd : Prod.snd '' T = signedTriple 0 0 q.2 := by
       rw [hT]
-      exact image_signedTriple (AddMonoidHom.snd (Grid m) H) _ _ _
+      exact image_signedTriple (AddMonoidHom.snd (Grid d) H) _ _ _
     rw [hSnd]
     exact isotropic_cover A _ (signedTriple_isotropic A (fun x => hAlt x.1) _ _ _
       (by simp) (by simp) (by simp))
   exact cover_via_addEquiv e B (splitPairing φ A) Q hCoord
-    (split_pairing_cover hm hmOdd φ hφ A (fun x => hAlt x.1) T hSign hp hq hH)
+    (split_pairing_cover hd hdOdd φ hφ A (fun x => hAlt x.1) T hSign hp hq hH)
+
+private theorem cover_triple_full_order [Finite G] {m : ℕ} [NeZero m]
+    (hm : 2 < m) (hmOdd : m % 2 = 1) (hAnn : ∀ x : G, m • x = 0)
+    (B : Pairing G (ZMod m)) (hAlt : ∀ x, B x x = 0)
+    (u v w : G) (hOrd : addOrderOf (B u v) = m) :
+    HasCover (directionStep B (signedTriple u v w)) (active B (signedTriple u v w)) := by
+  obtain ⟨φ,hφ,H,e,e₁,e₂,hCoord⟩ := plane_split_full_order B hAlt u v (hAnn u) (hAnn v) hOrd
+  exact cover_signedTriple_from_plane hm hmOdd B hAlt u v w φ hφ H e e₁ e₂ hCoord
 
 private theorem cover_centered_triple [Finite G] [Finite K] {p r : ℕ}
     (hp : p.Prime) (hr : r.Prime) (hpOdd : p % 2 = 1) (hrOdd : r % 2 = 1) (cop : p.Coprime r)

@@ -179,6 +179,39 @@ class SweepTest(unittest.TestCase):
         self.assertEqual(self.gh.writes, [])
         self.assertIn("1\tsha1\tproofs/A.lean\twould close: not_shorter", self.report)
 
+    def test_repeated_candidates_share_local_history(self):
+        for n in (101, 102):
+            self.gh.add(n, "proofs/E.lean", SAME)
+        for n in (103, 104):
+            self.gh.add(n, "proofs/G.lean", SAME)
+        with mock.patch.object(sd, "git_out", wraps=sd.git_out) as read:
+            counts = self.sweep()
+        self.assertEqual(counts.get("would close"), 2)
+        self.assertEqual(self.report.count("statements/G.lean changed after"), 2)
+        history = [call.args for call in read.call_args_list if call.args[1] == "log"]
+        self.assertEqual(len(history), 5)
+        self.assertEqual(len(set(history)), len(history))
+
+    def test_failed_history_read_is_retried_for_next_candidate(self):
+        for n in (101, 102):
+            self.gh.add(n, "proofs/E.lean", SAME)
+        real_git_out = sd.git_out
+        failed = False
+
+        def read(base, *args):
+            nonlocal failed
+            if not failed and args[0] == "log" and "--diff-filter=A" in args:
+                failed = True
+                return None
+            return real_git_out(base, *args)
+
+        with mock.patch.object(sd, "git_out", side_effect=read):
+            counts = self.sweep()
+        self.assertTrue(failed)
+        self.assertEqual(counts.get("would close"), 1)
+        self.assertIn("101\tsha101\tproofs/E.lean\tkeep: no pull request number", self.report)
+        self.assertIn("102\tsha102\tproofs/E.lean\twould close:", self.report)
+
     def test_shorter_replacement_kept(self):
         self.gh.add(1, "proofs/A.lean", SHORT)
         self.gh.add(2, "proofs/B.lean", SHORT)

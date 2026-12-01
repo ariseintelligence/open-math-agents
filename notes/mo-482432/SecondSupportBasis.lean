@@ -17,15 +17,20 @@ theorem signedDirectionsOfFinset_union [DecidableEq G] (A T : Finset G) :
     · exact ⟨q,Finset.mem_union_left _ hq,he⟩
     · exact ⟨q,Finset.mem_union_right _ hq,he⟩
 
+/-- First-prime tests of a direction on the indexed core directions. -/
+def firstPairingProfile {p r : ℕ} (cop : p.Coprime r)
+    (B : Pairing G (ZMod (p*r))) (A : Finset G) (t : G) : A → ZMod p :=
+  fun a => (ZMod.chineseRemainder cop (B a.1 t)).1
 set_option maxHeartbeats 1200000 in
 /-- If the outside directions are isotropic and invisible to the second
 prime on the core, a basis of first-prime tests on the core suffices.
 The remaining outside family has at most as many directions as the core. -/
-theorem cover_reduce_isotropic_outside {p r : ℕ} (hp : p.Prime) (hr : r.Prime)
+theorem cover_reduce_isotropic_outside_dimension {p r : ℕ} (hp : p.Prime) (hr : r.Prime)
     (cop : p.Coprime r) [DecidableEq G] (B : Pairing G (ZMod (p*r))) (A T : Finset G)
     (iso : ∀ x ∈ T,∀ y ∈ T,B x y = 0)
     (outside : ∀ x ∈ A,∀ y ∈ T,(ZMod.chineseRemainder cop (B x y)).2 = 0) :
-    ∃ S : Finset G,S ⊆ T ∧ S.card ≤ A.card ∧
+    ∃ S : Finset G,S ⊆ T ∧ S.card ≤ Module.finrank (ZMod p) (Submodule.span (ZMod p)
+      (firstPairingProfile cop B A '' (T : Set G))) ∧
       (HasCover (directionStep B (signedDirectionsOfFinset (A ∪ S)))
         (active B (signedDirectionsOfFinset (A ∪ S))) →
       HasCover (directionStep B (signedDirectionsOfFinset (A ∪ T)))
@@ -38,9 +43,9 @@ theorem cover_reduce_isotropic_outside {p r : ℕ} (hp : p.Prime) (hr : r.Prime)
   let E := (ZMod.chineseRemainder cop).toAddEquiv
   let F := (AddMonoidHom.fst (ZMod p) (ZMod r)).comp E.toAddMonoidHom
   let D := (AddMonoidHom.snd (ZMod p) (ZMod r)).comp E.toAddMonoidHom
-  let profile (t : G) (a : A) := F (B a.1 t)
-  obtain ⟨S,hSub,hSize,hSpan⟩ := exists_spanning_test_subfamily hp T profile
-  refine ⟨S,hSub,by simpa only [Fintype.card_coe] using hSize,?_⟩
+  let profile := firstPairingProfile cop B A
+  obtain ⟨S,hSub,hSize,hSpan⟩ := exists_spanning_test_subfamily_dimension hp T profile
+  refine ⟨S,hSub,hSize,?_⟩
   intro hCover
   rw [signedDirectionsOfFinset_union] at hCover ⊢
   have hRange : Set.range (fun s : S => profile s.1) = profile '' (S : Set G) := by
@@ -69,7 +74,7 @@ theorem cover_reduce_isotropic_outside {p r : ℕ} (hp : p.Prime) (hr : r.Prime)
           simp only [map_nsmul]
           simp only [nsmul_eq_mul,ZMod.natCast_zmod_val]
           have h := congrFun hc (⟨q,ha⟩ : A)
-          simp only [Finset.sum_apply,Pi.smul_apply,smul_eq_mul,profile] at h
+          simp only [Finset.sum_apply,Pi.smul_apply,smul_eq_mul,profile,firstPairingProfile] at h
           exact h.symm
         · change D (B q d) = D 0
           have hT : D (B q t) = 0 := outside q ha t ht
@@ -106,6 +111,45 @@ theorem cover_reduce_isotropic_outside {p r : ℕ} (hp : p.Prime) (hr : r.Prime)
       intro x h
       rw [hy,map_neg,map_neg,test x h]
 
+theorem cover_reduce_isotropic_outside {p r : ℕ} (hp : p.Prime) (hr : r.Prime)
+    (cop : p.Coprime r) [DecidableEq G] (B : Pairing G (ZMod (p*r))) (A T : Finset G)
+    (iso : ∀ x ∈ T,∀ y ∈ T,B x y = 0)
+    (outside : ∀ x ∈ A,∀ y ∈ T,(ZMod.chineseRemainder cop (B x y)).2 = 0) :
+    ∃ S : Finset G,S ⊆ T ∧ S.card ≤ A.card ∧
+      (HasCover (directionStep B (signedDirectionsOfFinset (A ∪ S)))
+        (active B (signedDirectionsOfFinset (A ∪ S))) →
+      HasCover (directionStep B (signedDirectionsOfFinset (A ∪ T)))
+        (active B (signedDirectionsOfFinset (A ∪ T)))) := by
+  let : Fact p.Prime := ⟨hp⟩
+  obtain ⟨S,hSub,hDim,hRed⟩ := cover_reduce_isotropic_outside_dimension hp hr cop B A T iso outside
+  refine ⟨S,hSub,hDim.trans ?_,hRed⟩
+  exact (Submodule.finrank_le _).trans_eq
+    ((Module.finrank_fintype_fun_eq_card (ZMod p)).trans (Fintype.card_coe A))
+
+/-- A factorization of the cross-pairing matrix through `l` coordinates
+bounds the number of independent first-prime tests of outside directions. -/
+theorem firstPairingProfile_dimension_le {p r l : ℕ} (hp : p.Prime) (cop : p.Coprime r)
+    (B : Pairing G (ZMod (p*r))) (A T : Finset G)
+    (f g : G → Fin l → ZMod p)
+    (factor : ∀ x ∈ A,∀ y ∈ T,(ZMod.chineseRemainder cop (B x y)).1 =
+      ∑ i,f x i * g y i) :
+    Module.finrank (ZMod p) (Submodule.span (ZMod p) (firstPairingProfile cop B A '' (T : Set G))) ≤ l := by
+  classical
+  let : Fact p.Prime := ⟨hp⟩
+  let generators (i : Fin l) (x : A) := f x.1 i
+  have hSpan : Submodule.span (ZMod p) (firstPairingProfile cop B A '' (T : Set G)) ≤
+      Submodule.span (ZMod p) (Set.range generators) := by
+    apply Submodule.span_le.mpr
+    rintro _ ⟨y,hy,rfl⟩
+    apply (Submodule.mem_span_range_iff_exists_fun (ZMod p)).mpr
+    refine ⟨g y,?_⟩
+    funext x
+    simp only [Finset.sum_apply,Pi.smul_apply,smul_eq_mul,generators,firstPairingProfile,mul_comm (g y _)]
+    exact (factor x.1 x.2 y hy).symm
+  exact (Submodule.finrank_mono hSpan).trans (by simpa only [Set.finrank,Fintype.card_fin] using
+    (finrank_range_le_card (R := ZMod p) generators))
 end NonorthogonalSums
 
+#print axioms NonorthogonalSums.cover_reduce_isotropic_outside_dimension
 #print axioms NonorthogonalSums.cover_reduce_isotropic_outside
+#print axioms NonorthogonalSums.firstPairingProfile_dimension_le

@@ -4,7 +4,7 @@ namespace NonorthogonalSums
 
 universe u
 
-private theorem indexed_signed_sum_family {I J V : Type*} [Fintype I] [Fintype J]
+theorem indexed_signed_sum_family {I J V : Type*} [Fintype I] [Fintype J]
     [AddCommGroup V] [DecidableEq V] (f : I ⊕ J → V) :
     indexedSignedDirections f = signedDirectionsOfFinset
       ((Finset.univ.image (fun i : I => f (Sum.inl i))) ∪
@@ -22,7 +22,7 @@ private theorem indexed_signed_sum_family {I J V : Type*} [Fintype I] [Fintype J
     · obtain ⟨j,_,rfl⟩ := Finset.mem_image.mp hy
       exact ⟨Sum.inr j,h⟩
 
-private theorem image_finset_subtype {V : Type*} [DecidableEq V] (T : Finset V) :
+theorem image_finset_subtype {V : Type*} [DecidableEq V] (T : Finset V) :
     Finset.univ.image (fun t : T => t.1) = T := by
   ext x
   constructor

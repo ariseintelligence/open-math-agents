@@ -84,8 +84,75 @@ theorem mod15_normalize_primary_values (x y : ZMod 15)
   · exact ⟨⟨2,8,by decide,by decide⟩,by decide,by decide⟩
   · exact ⟨⟨14,14,by decide,by decide⟩,by decide,by decide⟩
 
+/-- Reversing any signed direction leaves the graph alone. In conjunction
+with a coordinate sign change, this permits diagonal sign conjugation
+of the direction-pairing matrix. -/
+theorem cover_of_profile_sign_conjugation (flip : I → Bool) (M : I → I → C)
+    (hCover : HasCover (profileStep (fun i j =>
+      if flip i != flip j then -M i j else M i j)) {x : I → C | x ≠ 0}) :
+    HasCover (profileStep M) {x : I → C | x ≠ 0} := by
+  let F (x : I → C) (i : I) := if flip i then -x i else x i
+  have invol (x : I → C) : F (F x) = x := by
+    funext i
+    cases h : flip i <;> simp [F,h]
+  let φ : (I → C) ≃+ (I → C) :=
+    { toFun := F
+      invFun := F
+      left_inv := invol
+      right_inv := invol
+      map_add' := by
+        intro x y
+        funext i
+        cases h : flip i <;> simp [F,h,add_comm] }
+  let N (i : I) := F (M i)
+  let T (i j : I) := if flip i != flip j then -M i j else M i j
+  have hRow (i : I) : T i = N i ∨ T i = -N i := by
+    cases hi : flip i
+    · left
+      funext j
+      cases hj : flip j <;> simp [T,N,F,hi,hj]
+    · right
+      funext j
+      cases hj : flip j <;> simp [T,N,F,hi,hj]
+  let S : Set (I → C) := {x | x ≠ 0}
+  have h0 : F 0 = 0 := by funext i; simp [F]
+  have hv : F '' S = S := by
+    ext x
+    constructor
+    · rintro ⟨y,hy,rfl⟩ hn
+      exact hy (φ.injective (hn.trans h0.symm))
+    · intro hx
+      exact ⟨F x,fun h => hx (φ.injective (h.trans h0.symm)),invol x⟩
+  change HasCover (profileStep M) S
+  rw [← hv]
+  apply hCover.image F φ.injective
+  rintro x y ⟨i,hi,hs⟩
+  change y = x + T i ∨ y = x - T i at hs
+  have hi' : F x i ≠ 0 := by
+    cases he : flip i <;> simpa [F,he] using hi
+  refine ⟨i,hi',?_⟩
+  have hN : φ (N i) = M i := invol (M i)
+  rcases hRow i with h | h <;> rcases hs with hs | hs
+  · left
+    change φ y = φ x + M i
+    rw [hs,h,map_add]
+    exact congrArg (fun a => φ x + a) hN
+  · right
+    change φ y = φ x - M i
+    rw [hs,h,map_sub]
+    exact congrArg (fun a => φ x - a) hN
+  · right
+    change φ y = φ x - M i
+    rw [hs,h,map_add,map_neg]
+    simpa only [sub_eq_add_neg] using congrArg (fun a => φ x + -a) hN
+  · left
+    change φ y = φ x + M i
+    rw [hs,h,map_sub,map_neg,sub_neg_eq_add]
+    exact congrArg (fun a => φ x + a) hN
+
 end NonorthogonalSums
 
 #print axioms NonorthogonalSums.cover_of_profile_transport
 #print axioms NonorthogonalSums.cover_of_profile_unit_rescaling
 #print axioms NonorthogonalSums.mod15_normalize_primary_values
+#print axioms NonorthogonalSums.cover_of_profile_sign_conjugation

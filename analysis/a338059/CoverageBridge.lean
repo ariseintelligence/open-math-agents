@@ -1,6 +1,8 @@
 import OMAReductions.R_oeis_a338059_R1_H2_R1
 import ExchangeBounds
 import CofactorCount
+import PrimeExchange
+import ModulusDensity
 
 -- Step oeis-a338059.R1.H2.R1.H2
 -- Prime recurrence follows the argument in Lemma 4.1 of https://arxiv.org/abs/2609.18054v5.
@@ -604,6 +606,27 @@ theorem count_proper_le_full_after_free {support : Finset ℕ} {cutoff anchor : 
 def ProperAt (support : Finset ℕ) (i : ℕ) : Prop :=
   CoversAt support i ∧ ¬ support ⊆ (W i).primeFactors
 
+/-- The outside prime whose incidence preserves overlap or novelty at a source selection. -/
+def ProtectedAt (support : Finset ℕ) (i h : ℕ) : Prop :=
+  h.Prime ∧ h ∉ support ∧ h ∣ W (i+3) ∧
+    ((¬ CoversAt support (i+2)) ∧ h ∣ W (i+2) ∨
+      support ⊆ (W (i+2)).primeFactors ∧ ¬ h ∣ W (i+2))
+
+theorem protected_prime_exists {support : Finset ℕ} {i : ℕ}
+    (prev : (¬ CoversAt support (i+2)) ∨ support ⊆ (W (i+2)).primeFactors) :
+    ∃ h : ℕ, ProtectedAt support i h := by
+  rcases prev with free | fullPrev
+  · obtain ⟨h, hh, hnext, hprev⟩ := W_overlap i
+    exact ⟨h, hh, fun hmem => free ⟨h, hmem, hprev⟩, hnext, Or.inl ⟨free, hprev⟩⟩
+  · have novelty : ¬ (W (i+3)).primeFactors ⊆ (W (i+2)).primeFactors :=
+      (W_properties i).2.2.2.2.2.2
+    obtain ⟨h, hin, hout⟩ := Finset.not_subset.mp novelty
+    have data := Nat.mem_primeFactors.mp hin
+    have hPrevPos := W_pos (i := i+2) (by omega)
+    exact ⟨h, data.1, fun hmem => hout (fullPrev hmem), data.2.1, Or.inr ⟨fullPrev,
+      fun hd => hout (Nat.mem_primeFactors.mpr ⟨data.1, hd, hPrevPos.ne'⟩)⟩⟩
+
+
 /-- A full term after a free or full term has an earlier proper value within a factor of p. -/
 theorem near_height_proper_replacement {support : Finset ℕ} {p q i : ℕ}
     (hp : p.Prime) (hq : q.Prime) (pMem : p ∈ support) (qMem : q ∈ support) (hqne : q ≠ p)
@@ -613,21 +636,12 @@ theorem near_height_proper_replacement {support : Finset ℕ} {p q i : ℕ}
       W (i+3) < p*W j ∧ W j < W (i+3) := by
   have pNext := Nat.dvd_of_mem_primeFactors (full pMem)
   have qNext := Nat.dvd_of_mem_primeFactors (full qMem)
-  have outsidePrime : ∃ h : ℕ, h.Prime ∧ h ∉ support ∧ h ∣ W (i+3) ∧
-      ((p ∣ W (i+2) ∧ ¬ h ∣ W (i+2)) ∨ (h ∣ W (i+2) ∧ ¬ p ∣ W (i+2))) := by
-    rcases prev with free | fullPrev
-    · obtain ⟨h, hh, hnext, hprev⟩ := W_overlap i
-      exact ⟨h, hh, fun hmem => free ⟨h, hmem, hprev⟩, hnext,
-        Or.inr ⟨hprev, fun hdiv => free ⟨p, pMem, hdiv⟩⟩⟩
-    · have novelty : ¬ (W (i+3)).primeFactors ⊆ (W (i+2)).primeFactors :=
-        (W_properties i).2.2.2.2.2.2
-      obtain ⟨h, hin, hout⟩ := Finset.not_subset.mp novelty
-      have data := Nat.mem_primeFactors.mp hin
-      have hPrevPos := W_pos (i := i+2) (by omega)
-      exact ⟨h, data.1, fun hmem => hout (fullPrev hmem), data.2.1, Or.inl
-        ⟨Nat.dvd_of_mem_primeFactors (fullPrev pMem),
-          fun hd => hout (Nat.mem_primeFactors.mpr ⟨data.1, hd, hPrevPos.ne'⟩)⟩⟩
-  obtain ⟨h, hh, hOutside, hNext, aligned⟩ := outsidePrime
+  obtain ⟨h, hh, hOutside, hNext, choice⟩ := protected_prime_exists prev
+  have aligned : (p ∣ W (i+2) ∧ ¬ h ∣ W (i+2)) ∨ (h ∣ W (i+2) ∧ ¬ p ∣ W (i+2)) := by
+    rcases choice with ⟨free, hdiv⟩ | ⟨fullPrev, hAbsent⟩
+    · exact Or.inr ⟨hdiv, fun hd => free ⟨p, pMem, hd⟩⟩
+    · exact Or.inl ⟨Nat.dvd_of_mem_primeFactors (fullPrev pMem), hAbsent⟩
+
   have hneP : h ≠ p := fun he => hOutside (he.symm ▸ pMem)
   have qneH : q ≠ h := fun he => hOutside (he ▸ qMem)
   have noQuotient (e : ℕ) : ¬ q ∣ h*p^e := by
@@ -1339,6 +1353,163 @@ theorem density_lower_bound_for_full_count {support : Finset ℕ}
   linarith
 
 
+/-- A valid exchange gives a smaller proper value that already appeared before the source. -/
+theorem prime_exchange_is_historical {support : Finset ℕ} {i Y c d t s r ell h : ℕ}
+    (cPos : 0 < c) (dPos : 0 < d) (cSupport : c.primeFactors = support)
+    (source : W (i+3) = c*d*r)
+    (small : ∀ p ∈ support, p ≤ Y) (freePart : Disjoint support d.primeFactors)
+    (rPrime : r.Prime) (tPrime : t.Prime) (sPrime : s.Prime) (ellPrime : ell.Prime)
+    (ht : t ∈ support) (hs : s ∈ support) (hne : t ≠ s)
+    (rLarge : Y < r) (rAbsent : ¬ r ∣ d)
+    (keep : ProtectedAt support i h) (hDiv : h ∣ d)
+    (exclude : ¬ ell ∣ W (i+1)*d)
+    (low : 3*(c*r) < 4*(t*ell)) (high : t*ell < c*r) :
+    ∃ j : ℕ, 0 < j ∧ j ≤ i+2 ∧ W j = t*d*ell ∧ ProperAt support j ∧
+      3*W (i+3) < 4*W j ∧ W j < W (i+3) ∧ (W j).primeFactors ∩ support = {t} ∧
+      (EnotsWolleyExchange.largeFactors Y (W j)).card =
+        (EnotsWolleyExchange.largeFactors Y (W (i+3))).card := by
+  rcases keep with ⟨hPrime, _, _, choice⟩
+  have ellAbsent : ¬ ell ∣ d := fun hd => exclude (dvd_trans hd (dvd_mul_left _ _))
+  have ellNoBack : ¬ ell ∣ W (i+1) := fun hd => exclude (dvd_trans hd (dvd_mul_right _ _))
+  have result := EnotsWolleyExchange.exchange_preserves_large_count
+    cPos dPos cSupport small freePart rPrime tPrime sPrime ellPrime ht hs hne
+    rLarge rAbsent ellAbsent low high
+  obtain ⟨_, third, below, intersection, largeCount⟩ := result
+  have valuePos : 0 < t*d*ell := Nat.mul_pos (Nat.mul_pos tPrime.pos dPos) ellPrime.pos
+  have tIn : t ∈ (t*d*ell).primeFactors := by
+    have inBoth : t ∈ (t*d*ell).primeFactors ∩ support := by rw [intersection]; simp
+    exact (Finset.mem_inter.mp inBoth).1
+  have hDvd : h ∣ t*d*ell :=
+    dvd_trans hDiv (dvd_trans (dvd_mul_left _ _) (dvd_mul_right _ _))
+  have hIn : h ∈ (t*d*ell).primeFactors :=
+    Nat.mem_primeFactors.mpr ⟨hPrime, hDvd, valuePos.ne'⟩
+  have tDivC : t ∣ c := Nat.dvd_of_mem_primeFactors (cSupport ▸ ht)
+  have cDivW : c ∣ W (i+3) := ⟨d*r, by rw [source]; ring⟩
+  have dDivW : d ∣ W (i+3) := ⟨c*r, by rw [source]; ring⟩
+  have old := W_lagTwo i
+  have tCop : t.Coprime (W (i+1)) :=
+    Nat.Coprime.coprime_dvd_left (dvd_trans tDivC cDivW) old
+  have dCop : d.Coprime (W (i+1)) := Nat.Coprime.coprime_dvd_left dDivW old
+  have ellCop : ell.Coprime (W (i+1)) := ellPrime.coprime_iff_not_dvd.mpr ellNoBack
+  have safe : Disjoint (t*d*ell).primeFactors (W (i+1)).primeFactors :=
+    (Nat.disjoint_primeFactors valuePos.ne' (W_pos (i := i+1) (by omega)).ne').mpr
+      ((tCop.mul_left dCop).mul_left ellCop)
+  have prevPos := W_pos (i := i+2) (by omega)
+  have allowed : SupportAllowed (t*d*ell).primeFactors i := by
+    rcases choice with ⟨free, hPrev⟩ | ⟨fullPrev, hFresh⟩
+    · refine ⟨?_, safe, ?_⟩
+      · intro disj
+        exact Finset.disjoint_left.mp disj hIn
+          (Nat.mem_primeFactors.mpr ⟨hPrime, hPrev, prevPos.ne'⟩)
+      · intro subFactors
+        exact free ⟨t, ht, Nat.dvd_of_mem_primeFactors (subFactors tIn)⟩
+    · refine ⟨fun disj => Finset.disjoint_left.mp disj tIn (fullPrev ht), safe, ?_⟩
+      exact fun subFactors => hFresh (Nat.dvd_of_mem_primeFactors (subFactors hIn))
+  rw [← source] at below third largeCount
+  obtain ⟨j, hj, jle, eq⟩ :=
+    table_mem_iff.mp (smaller_admissible_is_historical valuePos below allowed)
+  have proper : ProperAt support j := by
+    refine ⟨⟨t, ht, eq.symm ▸ Nat.dvd_of_mem_primeFactors tIn⟩, fun hFull => ?_⟩
+    have sHere : s ∈ (t*d*ell).primeFactors ∩ support :=
+      Finset.mem_inter.mpr ⟨eq ▸ hFull hs, hs⟩
+    rw [intersection] at sHere
+    exact hne (Finset.mem_singleton.mp sHere).symm
+  exact ⟨j, hj, jle, eq, proper, by rwa [eq], by rwa [eq], by rwa [eq], by rwa [eq]⟩
+
+
+/-- The exchange computed from a full source and an eligible removed prime is historical. -/
+theorem prime_exchange_from_removed_prime {support : Finset ℕ} {i Y t s r ell h : ℕ}
+    (full : support ⊆ (W (i+3)).primeFactors) (small : ∀ p ∈ support, p ≤ Y)
+    (tPrime : t.Prime) (sPrime : s.Prime) (rPrime : r.Prime) (ellPrime : ell.Prime)
+    (ht : t ∈ support) (hs : s ∈ support) (hne : t ≠ s)
+    (rLarge : Y < r) (rDiv : r ∣ W (i+3)) (squarefreeAtR : ¬ r^2 ∣ W (i+3))
+    (keep : ProtectedAt support i h) (different : h ≠ r)
+    (exclude : ¬ ell ∣ W (i+1) *
+      (W (i+3) / (EnotsWolleyExchange.targetPart support (W (i+3))*r)))
+    (low : 3*(EnotsWolleyExchange.targetPart support (W (i+3))*r) < 4*(t*ell))
+    (high : t*ell < EnotsWolleyExchange.targetPart support (W (i+3))*r) :
+    ∃ j : ℕ, 0 < j ∧ j ≤ i+2 ∧
+      W j = t*(W (i+3) / (EnotsWolleyExchange.targetPart support (W (i+3))*r))*ell ∧
+      ProperAt support j ∧ 3*W (i+3) < 4*W j ∧ W j < W (i+3) ∧
+      (W j).primeFactors ∩ support = {t} ∧
+      (EnotsWolleyExchange.largeFactors Y (W j)).card =
+        (EnotsWolleyExchange.largeFactors Y (W (i+3))).card := by
+  let c := EnotsWolleyExchange.targetPart support (W (i+3))
+  have positive := W_pos (i := i+3) (by omega)
+  have factors := EnotsWolleyExchange.target_part_factorization positive full
+  have outside : r ∉ support := fun hr => (not_le_of_gt rLarge) (small r hr)
+  obtain ⟨d, dPos, dec, disj, rFresh, hIn⟩ := EnotsWolleyExchange.remove_outside_prime
+    positive full rPrime keep.1 outside keep.2.1 different rDiv keep.2.2.1 squarefreeAtR
+  change W (i+3) = c*d*r at dec
+  have equal : W (i+3)/(c*r) = d := by
+    calc
+      _ = (c*d*r)/(c*r) := congrArg (fun n : ℕ => n/(c*r)) dec
+      _ = (d*(c*r))/(c*r) := by congr 1; ring
+      _ = d := Nat.mul_div_cancel d (Nat.mul_pos factors.1 rPrime.pos)
+  change ¬ ell ∣ W (i+1)*(W (i+3)/(c*r)) at exclude
+  rw [equal] at exclude
+  have historical := prime_exchange_is_historical factors.1 dPos factors.2.1 dec
+    small disj rPrime tPrime sPrime ellPrime ht hs hne rLarge rFresh keep hIn exclude low high
+  simpa only [← equal] using historical
+
+
+open Classical in
+/-- At sufficiently high proper records the full population is bounded below by H over log log H. -/
+theorem full_population_lower_at_proper_records {support : Finset ℕ}
+    {p q cutoff anchor : ℕ}
+    (primes : ∀ r ∈ support, r.Prime)
+    (pMem : p ∈ support) (qMem : q ∈ support) (hne : q ≠ p)
+    (blocked : ∀ j, cutoff < j → ¬ SupportAllowed support j)
+    (anchorLate : cutoff+1 < anchor) (free : ¬ CoversAt support anchor) :
+    ∃ C : ℝ, 0 < C ∧ ∃ bound : ℕ, ∀ i : ℕ, anchor < i+3 →
+      ProperAt support (i+3) → bound ≤ W (i+3) →
+      (∀ j : ℕ, 0 < j → j < i+3 → ProperAt support j → W j < W (i+3)) →
+      C*(W (i+3):ℝ)/Real.log (Real.log (W (i+3):ℝ)) ≤
+        (((Finset.Icc 1 (i+2)).filter fun j => support ⊆ (W j).primeFactors).card:ℝ) := by
+  let P : ℕ := (16*((p+1)*p+6)^2)^2
+  let A : ℝ := ((support.prod id * P^2 : ℕ):ℝ)
+  have radPos : 0 < support.prod id := Finset.prod_pos (fun r hr => (primes r hr).pos)
+  have aPos : 0 < A := by dsimp [A,P]; positivity
+  obtain ⟨C, Cpos, eventually⟩ :=
+    EnotsWolleyCofactors.cofactor_estimate_yields_population aPos 8 (primes p pMem).pos anchor
+  obtain ⟨bound, eventualBound⟩ := Filter.eventually_atTop.1 eventually
+  refine ⟨C, Cpos, max bound (wtab anchor).sum, ?_⟩
+  intro i late proper height record
+  let H := W (i+3)
+  let D := support.prod id * W (i+1) * W (i+2)
+  let F := (Finset.Icc 1 (i+2)).filter fun j => support ⊆ (W j).primeFactors
+  have hPos : 0 < H := W_pos (i := i+3) (by omega)
+  have hOne : 1 ≤ H := hPos
+  have recordHigh : (wtab anchor).sum ≤ W (i+3) := (Nat.le_max_right _ _).trans height
+  have threshold : bound ≤ H := (Nat.le_max_left _ _).trans height
+  have inside : (p+1)*(p*H)+6 ≤ ((p+1)*p+6)*H := by
+    calc
+      _ ≤ (p+1)*(p*H)+6*H :=
+        Nat.add_le_add_left (by simpa only [Nat.mul_one] using Nat.mul_le_mul_left 6 hOne) _
+      _ = _ := by ring
+  have poly : (16*((p+1)*(p*H)+6)^2)^2 ≤ P*H^4 := by
+    calc
+      _ ≤ (16*(((p+1)*p+6)*H)^2)^2 :=
+        Nat.pow_le_pow_left (Nat.mul_le_mul_left 16 (Nat.pow_le_pow_left inside 2)) 2
+      _ = _ := by dsimp [P]; ring
+  have earlierBound (j : ℕ) (jpos : 0 < j) (jle : j ≤ i+3) : W j ≤ P*H^4 :=
+    (prefix_polynomial_at_proper_record primes pMem qMem hne blocked anchorLate free
+      recordHigh record jpos jle).le.trans poly
+  have dPos : 0 < D := Nat.mul_pos (Nat.mul_pos radPos (W_pos (i := i+1) (by omega)))
+    (W_pos (i := i+2) (by omega))
+  have dLe : D ≤ support.prod id * P^2 * H^8 := by
+    calc
+      _ ≤ support.prod id * (P*H^4) * (P*H^4) :=
+        Nat.mul_le_mul (Nat.mul_le_mul_left _ (earlierBound (i+1) (by omega) (by omega)))
+          (earlierBound (i+2) (by omega) (by omega))
+      _ = _ := by ring
+  have dReal : (D:ℝ) ≤ A*(H:ℝ)^8 := by
+    dsimp [A]
+    exact_mod_cast dLe
+  have finite := density_lower_bound_for_full_count primes pMem qMem hne blocked
+    anchorLate free late proper
+  exact eventualBound H threshold D F.card dPos dReal finite
+
 end EnotsWolleyPrimeRuns
 
 #print axioms EnotsWolleyPrimeRuns.base_coverage_of_finite_entries
@@ -1370,3 +1541,8 @@ end EnotsWolleyPrimeRuns
 #print axioms EnotsWolleyPrimeRuns.cofactor_count_le_full_plus_anchor_at_proper
 
 #print axioms EnotsWolleyPrimeRuns.density_lower_bound_for_full_count
+
+#print axioms EnotsWolleyPrimeRuns.prime_exchange_is_historical
+
+#print axioms EnotsWolleyPrimeRuns.prime_exchange_from_removed_prime
+#print axioms EnotsWolleyPrimeRuns.full_population_lower_at_proper_records

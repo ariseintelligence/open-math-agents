@@ -156,6 +156,8 @@ end Periodic
 
 end NonorthogonalSums
 
+#print axioms NonorthogonalSums.unit_cycle_periodic_holes
+
 namespace NonorthogonalSums
 
 /-- The signed unit step becomes a simultaneous step on both CRT coordinates. -/
@@ -289,6 +291,8 @@ theorem crt_other_slots_cover {a b : ℕ} [NeZero (a*b)] [NeZero b]
 
 end NonorthogonalSums
 
+#print axioms NonorthogonalSums.crt_other_slots_cover
+
 namespace NonorthogonalSums
 
 def detPairing (n : ℕ) : Pairing (Grid n) (ZMod n) where
@@ -358,6 +362,8 @@ theorem coordinate_dirs_cover {n : ℕ} [NeZero n] (hn : 2 < n) (hOdd : n % 2 = 
 
 end NonorthogonalSums
 
+#print axioms NonorthogonalSums.coordinate_dirs_cover
+
 namespace NonorthogonalSums
 
 abbrev CRTGrid (a b : ℕ) := Grid a × Grid b
@@ -422,7 +428,7 @@ private theorem center_cover {a b : ℕ} [NeZero b] (hb : 2 < b) (hOdd : b % 2 =
   rintro x y ⟨q,hq,he,rfl⟩
   exact ⟨E q,hq,fun hn => he (congrArg Prod.snd hn), map_add E x q⟩
 
-private def slotSide {a : ℕ} (b : ℕ) (s : ZMod a) : ZMod a :=
+def slotSide {a : ℕ} (b : ℕ) (s : ZMod a) : ZMod a :=
   if s = (b : ZMod a) then 1 else -1
 
 private theorem slotSide_nonzero {a b : ℕ} [Nontrivial (ZMod a)] (s : ZMod a) :
@@ -479,14 +485,14 @@ private theorem line_swaps_cover {a b : ℕ} [Nontrivial (ZMod a)] (Q : Set (CRT
       subst t
       simpa [f, hn] using directionStep_symm alt hNeg (forward s g hs)
 
-private theorem diagonal_full_cover {a b : ℕ} :
+theorem diagonal_full_cover {a b : ℕ} :
     HasCover (@diagonalStep a b) Set.univ := by
   refine ⟨fun p => p+(1,1), fun _ _ => Set.mem_univ _, ?_, fun _ _ => Or.inl rfl⟩
   intro _ _ _ _ he
   exact add_right_cancel he
 
-private theorem row_cover {a b : ℕ} [NeZero (a*b)] [NeZero b]
-    [Nontrivial (ZMod a)] (cop : a.Coprime b) (ha : 2 < a) (hb : 2 < b)
+theorem crt_row_cover {a b : ℕ} [NeZero (a*b)] [NeZero b]
+    [Nontrivial (ZMod a)] (cop : a.Coprime b) (ha : 2 < a) (hb : 0 < b)
     (haOdd : a % 2 = 1) (hbOdd : b % 2 = 1)
     (σ : (b : ZMod a) ≠ 0) (t : ZMod a) (w : ZMod b) :
     HasCover diagonalStep
@@ -525,7 +531,7 @@ private def rowRemainder {a b : ℕ} : Set (CRTGrid a b) :=
   {x | x.1.1 ≠ 0 ∧ ¬ (x.2 = 0 ∧ x.1.2 ≠ 0 ∧ x.1.1 = slotSide b x.1.2)}
 
 private theorem cover_row_remainder {a b : ℕ} [NeZero (a*b)] [NeZero b]
-    [Nontrivial (ZMod a)] (cop : a.Coprime b) (ha : 2 < a) (hb : 2 < b)
+    [Nontrivial (ZMod a)] (cop : a.Coprime b) (ha : 2 < a) (hb : 0 < b)
     (haOdd : a % 2 = 1) (hbOdd : b % 2 = 1)
     (σ : (b : ZMod a) ≠ 0) (Q : Set (CRTGrid a b))
     (v : coupledAxis ∈ Q) (hNeg : ∀ q ∈ Q, -q ∈ Q) :
@@ -536,7 +542,7 @@ private theorem cover_row_remainder {a b : ℕ} [NeZero (a*b)] [NeZero b]
     {z | ¬ (i.1.2 = 0 ∧ z.2 = 0 ∧ z.1 ≠ 0 ∧ i.1.1 = slotSide b z.1)}
   let A (i : I) := e i '' D i
   have locals (i : I) : HasCover (directionStep (linePairing a b) Q) (A i) := by
-    have hc := row_cover cop ha hb haOdd hbOdd σ i.1.1 i.1.2
+    have hc := crt_row_cover cop ha (by omega : 0 < b) haOdd hbOdd σ i.1.1 i.1.2
     apply hc.image (e i)
     · intro x y he
       exact Prod.ext (congrArg (fun z : CRTGrid a b => z.1.2) he)
@@ -592,7 +598,7 @@ theorem crt_three_directions_cover {a b : ℕ} [NeZero (a*b)] [NeZero b]
   let C : Set (CRTGrid a b) := rowRemainder
   have ca := center_cover hb hbOdd Q r v w hNeg
   have cb := line_swaps_cover Q u hNeg
-  have cc := cover_row_remainder cop ha hb haOdd hbOdd σ Q v hNeg
+  have cc := cover_row_remainder cop ha (by omega : 0 < b) haOdd hbOdd σ Q v hNeg
   have hab : Disjoint A B := by
     apply Set.disjoint_left.mpr
     rintro _ ⟨_,h1⟩ ⟨h2,_,_⟩
@@ -619,6 +625,8 @@ theorem crt_three_directions_cover {a b : ℕ} [NeZero (a*b)] [NeZero b]
   exact (ca.union cb hab).union cc hDis
 
 end NonorthogonalSums
+
+#print axioms NonorthogonalSums.crt_three_directions_cover
 
 namespace NonorthogonalSums
 
@@ -730,6 +738,8 @@ theorem det_pair_detect {n : ℕ} [Fact n.Prime] {v w x : Grid n}
   simp [hz]
 
 end NonorthogonalSums
+
+#print axioms NonorthogonalSums.det_pair_detect
 
 namespace NonorthogonalSums
 
@@ -858,6 +868,8 @@ theorem crt_independent_pair_cover [NeZero (a*b)] (cop : a.Coprime b)
 end Basis
 
 end NonorthogonalSums
+
+#print axioms NonorthogonalSums.crt_independent_pair_cover
 
 namespace NonorthogonalSums
 
@@ -1037,6 +1049,8 @@ end
 
 end NonorthogonalSums
 
+#print axioms NonorthogonalSums.crt_two_prime_planes_cover
+
 namespace NonorthogonalSums
 
 open OMA.S_mo_482432
@@ -1124,5 +1138,4 @@ theorem mo_482432_two_prime_dim_two {p r : ℕ}
 
 end NonorthogonalSums
 
-#print axioms NonorthogonalSums.crt_three_directions_cover
 #print axioms NonorthogonalSums.mo_482432_two_prime_dim_two

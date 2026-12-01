@@ -47,8 +47,8 @@ Load on GitHub: every closed proof pull request starts a (skipped) run of verdic
 so prefer small --limit runs, --no-comment with a pinned notice, and quiet hours. Run it with a token of its own
 (GH_TOKEN) so the sweep does not spend the merger's API budget.
 
-Finding the pull request that added a file walks main's history (seconds per candidate on a large history). Build
-the changed-path index once in --base to make it fast: git commit-graph write --reachable --changed-paths
+Finding the pull request that added a file walks main's history. Successful history reads from the same pinned
+commit are reused across candidates in one sweep. Build the changed-path index once in --base to make it fast: git commit-graph write --reachable --changed-paths
 
 Exit status 1 when a run stopped early (listing failed, rate limited, hold list unreadable); 0 otherwise, including
 a stop at --limit.
@@ -57,6 +57,7 @@ Usage: REPO=owner/name python3 -I tools/sweep_dead.py --base <checkout of main> 
        [--no-comment] [--max-pages N] [--newest-first] [--thorough]
 """
 import argparse
+from functools import lru_cache
 import json
 import os
 import re
@@ -184,13 +185,16 @@ def landing_pr(subject):
     return int(match.group(1)) if match else None
 
 
+def added_on_main(base, ref, path):
+    """The commit that added path on main, and its pull request number if known."""
+    line = history_log(base, ref, path, "-1", "--diff-filter=A", "--format=%H%x09%s") or ""
+    commit, _, subject = line.strip().partition("\t")
+    return commit, landing_pr(subject.strip())
+
+
 def landed_by(base, ref, path):
-    """Number of the pull request whose commit last added path on main ("... (#N)"), or None."""
-    # --first-parent: main's own commits (a merge, a squash or a group commit), not the contributor's branch commits
-    r = subprocess.run(["git", "-C", base, "log", "-1", "--first-parent", "--diff-filter=A", "--format=%s", ref, "--",
-                        path],
-                       capture_output=True, text=True, encoding="utf-8", errors="replace")
-    return landing_pr(r.stdout.strip()) if r.returncode == 0 else None
+    """Number of the pull request whose commit last added path on main, or None."""
+    return added_on_main(base, ref, path)[1]
 
 
 FLAGGED = set()
@@ -203,20 +207,41 @@ def git_out(base, *args):
     return r.stdout if r.returncode == 0 else None
 
 
+@lru_cache(maxsize=4096)
+def _cached_history_read(base, args):
+    out = git_out(base, *args)
+    if out is None:
+        # Exceptions are never cached. A later candidate can still read this history.
+        raise Doubt("could not read Git history")
+    return out
+
+
+def history_log(base, ref, path, *options, since=None):
+    """Reuse history reads only when both ends of the walk name immutable commits."""
+    revision = f"{since}..{ref}" if since else ref
+    args = ("log", "--first-parent", *options, revision, "--", path)
+    if not re.fullmatch(r"[0-9a-f]{40}", ref) or (since and not re.fullmatch(r"[0-9a-f]{40}", since)):
+        return git_out(base, *args)
+    try:
+        return _cached_history_read(base, args)
+    except Doubt:
+        return None
+
+
 def touched_by_self(base, ref, path, n):
     """Any first-parent commit of main that touched path is pull request n's own ("... (#n)")."""
-    out = git_out(base, "log", "--first-parent", "--format=%s", ref, "--", path)
+    out = history_log(base, ref, path, "--format=%s")
     if out is None:
         raise Doubt(f"cannot read the history of {path}")
     return any(landing_pr(line.strip()) == n for line in out.splitlines())
 
 
 def changed_after(base, ref, path, parent):
-    """True when parent (a statement or reduction) changed on main after the commit that added path; None if unknown."""
-    added = git_out(base, "log", "-1", "--first-parent", "--diff-filter=A", "--format=%H", ref, "--", path)
+    """True when parent changed after the commit that added path, or None if unknown."""
+    added, _ = added_on_main(base, ref, path)
     if not added:
         return None
-    later = git_out(base, "log", "-1", "--first-parent", "--format=%H", f"{added.strip()}..{ref}", "--", parent)
+    later = history_log(base, ref, parent, "-1", "--format=%H", since=added)
     return None if later is None else bool(later.strip())
 
 
@@ -627,6 +652,7 @@ def main(argv=None):
     ap.add_argument("--thorough", action="store_true", help="read the file list of every pull request, not only "
                     "those whose title names a file on main")
     a = ap.parse_args(argv)
+    _cached_history_read.cache_clear()
     _main_delta.clear()
     COMPARE_BASE["path"] = a.base
     shallow = is_shallow(a.base)

@@ -115,8 +115,10 @@ theorem canonicalProfileEmbed_pairing (x y : (Fin k → ZMod m) × (Fin k → ZM
     _ = standardProfilePairing x y := by
       simp [canonical_pair_block,standardProfilePairing_apply]
 
-private theorem skew_profiles_of_original_bound [NeZero m]
-    (hBound : ∀ P Q : Finset (Vec m (k*3)),
+/-- It suffices for the original bound to hold for at most as many
+directions as there are profile coordinates. -/
+theorem skew_profiles_of_bounded_original [NeZero m]
+    (hBound : ∀ P Q : Finset (Vec m (k*3)), Q.card ≤ k →
       (∀ x ∈ P, ∃ q ∈ Q, pairing x q ≠ 0) → P.card ≤ (values P Q).ncard)
     (M : Fin k → Fin k → ZMod m) (hDiag : ∀ i,M i i = 0)
     (hSkew : ∀ i j,M i j = -M j i) :
@@ -126,6 +128,7 @@ private theorem skew_profiles_of_original_bound [NeZero m]
   let q (i : Fin k) := e (skewMatrixDirections M i)
   let T := indexedSignedDirections q
   let Q := Finset.univ.image q
+  have hCard : Q.card ≤ k := Finset.card_image_le.trans (by simp)
   let B : Pairing (Vec m (k*3)) (ZMod m) := matrixPairing
   have hM : (fun i j => B (q i) (q j)) = M := by
     funext i j
@@ -166,7 +169,7 @@ private theorem skew_profiles_of_original_bound [NeZero m]
         exact Finset.mem_filter.mpr
           ⟨Finset.mem_univ _,y,hy,-q i,⟨i,Or.inr rfl⟩,
             by simpa only [map_neg,neg_ne_zero] using hd,h.trans (sub_eq_add_neg _ _)⟩
-    exact (hBound P Q hDetect).trans (by simpa only [Set.ncard_coe_finset] using Set.ncard_le_ncard hSub)
+    exact (hBound P Q hCard hDetect).trans (by simpa only [Set.ncard_coe_finset] using Set.ncard_le_ncard hSub)
 
 /-- At every positive modulus, the original bound in all dimensions is
 equivalent to the cover problem for every finite skew matrix. -/
@@ -179,7 +182,7 @@ theorem mo_482432_iff_skew_profiles (m : ℕ) (hm : 0 < m) :
   let : NeZero m := ⟨hm.ne'⟩
   constructor
   · intro h k M hDiag hSkew
-    exact skew_profiles_of_original_bound (h (k*3)) M hDiag hSkew
+    exact skew_profiles_of_bounded_original (fun P Q _ => h (k*3) P Q) M hDiag hSkew
   · intro h n P Q hDetect
     apply mo_482432_from_direction_matrix hm P Q ?_ hDetect
     let I := {q : Vec m n // q ∈ Q}

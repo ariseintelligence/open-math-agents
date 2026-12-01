@@ -9,6 +9,8 @@ public sealed class FourDirectionProfileSearch
     private static readonly int[] To = { 1, 2, 3, 2, 3, 3 };
 
     private readonly int modulus;
+    private readonly int directionCount;
+    private readonly int slots;
     private readonly int size;
     private readonly int[] place;
     private readonly byte[][] coordinate;
@@ -18,19 +20,24 @@ public sealed class FourDirectionProfileSearch
     private readonly int[] distance;
     private readonly int[] queue;
 
-    private FourDirectionProfileSearch(int modulus)
+    private FourDirectionProfileSearch(int modulus, int directionCount = Labels)
     {
         this.modulus = modulus;
-        place = new[] { 1, modulus, modulus * modulus, modulus * modulus * modulus };
-        size = place[Labels - 1] * modulus;
-        coordinate = new byte[Labels][];
-        for (int axis = 0; axis < Labels; axis++)
+        this.directionCount = directionCount;
+        slots = 2 * directionCount;
+        place = new int[directionCount];
+        place[0] = 1;
+        for (int i = 1; i < directionCount; i++)
+            place[i] = checked(place[i - 1] * modulus);
+        size = place[directionCount - 1] * modulus;
+        coordinate = new byte[directionCount][];
+        for (int axis = 0; axis < directionCount; axis++)
         {
             coordinate[axis] = new byte[size];
             for (int index = 0; index < size; index++)
                 coordinate[axis][index] = (byte)(index / place[axis] % modulus);
         }
-        edges = new int[Slots * size];
+        edges = new int[slots * size];
         left = new int[size];
         right = new int[size];
         distance = new int[size];
@@ -39,11 +46,11 @@ public sealed class FourDirectionProfileSearch
 
     private void BuildEdges(int[,] matrix)
     {
-        for (int direction = 0; direction < Labels; direction++)
+        for (int direction = 0; direction < directionCount; direction++)
         {
-            int[][] plus = new int[Labels][];
-            int[][] minus = new int[Labels][];
-            for (int axis = 0; axis < Labels; axis++)
+            int[][] plus = new int[directionCount][];
+            int[][] minus = new int[directionCount][];
+            for (int axis = 0; axis < directionCount; axis++)
             {
                 plus[axis] = new int[modulus];
                 minus[axis] = new int[modulus];
@@ -56,17 +63,22 @@ public sealed class FourDirectionProfileSearch
             }
             for (int vertex = 1; vertex < size; vertex++)
             {
-                int start = Slots * vertex + 2 * direction;
+                int start = slots * vertex + 2 * direction;
                 if (coordinate[direction][vertex] == 0)
                 {
                     edges[start] = -1;
                     edges[start + 1] = -1;
                     continue;
                 }
-                int a = coordinate[0][vertex], b = coordinate[1][vertex];
-                int c = coordinate[2][vertex], d = coordinate[3][vertex];
-                edges[start] = plus[0][a] + plus[1][b] + plus[2][c] + plus[3][d];
-                edges[start + 1] = minus[0][a] + minus[1][b] + minus[2][c] + minus[3][d];
+                int forward = 0, backward = 0;
+                for (int axis = 0; axis < directionCount; axis++)
+                {
+                    int value = coordinate[axis][vertex];
+                    forward += plus[axis][value];
+                    backward += minus[axis][value];
+                }
+                edges[start] = forward;
+                edges[start + 1] = backward;
             }
         }
     }
@@ -85,7 +97,7 @@ public sealed class FourDirectionProfileSearch
         for (int j = 0; j < end; j++)
         {
             int source = queue[j];
-            for (int k = Slots * source; k < Slots * (source + 1); k++)
+            for (int k = slots * source; k < slots * (source + 1); k++)
             {
                 int target = edges[k];
                 if (target < 0) continue;
@@ -105,7 +117,7 @@ public sealed class FourDirectionProfileSearch
 
     private bool Augment(int source)
     {
-        for (int k = Slots * source; k < Slots * (source + 1); k++)
+        for (int k = slots * source; k < slots * (source + 1); k++)
         {
             int target = edges[k];
             if (target < 0) continue;
@@ -127,7 +139,7 @@ public sealed class FourDirectionProfileSearch
         int matched = 0;
         for (int vertex = 1; vertex < size; vertex++)
         {
-            for (int k = Slots * vertex; k < Slots * (vertex + 1); k++)
+            for (int k = slots * vertex; k < slots * (vertex + 1); k++)
             {
                 int target = edges[k];
                 if (target < 0 || right[target] >= 0) continue;
@@ -201,7 +213,7 @@ public sealed class FourDirectionProfileSearch
             if (target <= 0 || target >= size || right[target] != source)
                 throw new InvalidOperationException("The proposed matching is not a permutation.");
             bool allowed = false;
-            for (int k = Slots * source; k < Slots * (source + 1); k++)
+            for (int k = slots * source; k < slots * (source + 1); k++)
                 if (edges[k] == target) { allowed = true; break; }
             if (!allowed)
                 throw new InvalidOperationException("The proposed permutation uses a forbidden move.");
@@ -436,4 +448,59 @@ public sealed class FourDirectionProfileSearch
         return $"Verified all mixed nonunit matrices modulo {m}: {labeledSupports} labeled supports, {supportOrbits} support orbits, {normalizedMatrices} unit-normalized labeled matrices, {checkedRepresentatives} orbit representatives, {search.size - 1} nonzero profiles per graph.";
     }
 
+    public static string RunFiveDirectionSupportExamples(int firstPrime, int secondPrime, int[] supports)
+    {
+        const int count = 5;
+        const int supportCount = 59049;
+        if (!IsOddPrime(firstPrime) || !IsOddPrime(secondPrime) || firstPrime == secondPrime)
+            throw new ArgumentException("Two distinct odd primes are required.");
+        if (supports == null || supports.Length == 0)
+            throw new ArgumentException("Supply the mixed support codes to check.", nameof(supports));
+
+        long product = (long)firstPrime * secondPrime;
+        if (product > byte.MaxValue + 1 || 2 * count * product * product * product * product * product > Array.MaxLength)
+            throw new ArgumentOutOfRangeException(nameof(secondPrime), "The profile table exceeds array bounds.");
+        var search = new FourDirectionProfileSearch((int)product, count);
+        var matrix = new int[count, count];
+        int trials = 0;
+        foreach (int support in supports)
+        {
+            if (support < 0 || support >= supportCount)
+                throw new ArgumentOutOfRangeException(nameof(supports), support, "Support code must have at most ten ternary digits.");
+
+            // Swapping the primes gives another numerical instance unless
+            // a support-preserving relabeling happens to identify the two assignments.
+            for (int swap = 0; swap <= 1; swap++)
+            {
+                int digits = support;
+                bool hasFirst = false, hasSecond = false;
+                for (int i = 0; i < count; i++)
+                {
+                    for (int j = i + 1; j < count; j++)
+                    {
+                        int color = digits % 3;
+                        digits /= 3;
+                        hasFirst |= color == 1;
+                        hasSecond |= color == 2;
+                        int value = color == 0 ? 0
+                            : color == 1 ? (swap == 0 ? secondPrime : firstPrime)
+                            : (swap == 0 ? firstPrime : secondPrime);
+                        matrix[i, j] = value;
+                        matrix[j, i] = -value;
+                    }
+                }
+                if (!hasFirst || !hasSecond)
+                    throw new ArgumentException($"Support {support} does not use both prime colors.", nameof(supports));
+
+                int matched = search.Match(matrix);
+                if (matched != search.size - 1)
+                    return $"DEFICIT modulus={product} support={support} swapped={swap == 1} matched={matched} required={search.size - 1}";
+                search.VerifyCover();
+                trials++;
+                if (trials % 10 == 0)
+                    Console.WriteLine($"Modulo {product}: verified {trials} of {2 * supports.Length} five-direction examples.");
+            }
+        }
+        return $"Verified {trials} five-direction examples across {supports.Length} support representatives modulo {product}, with {search.size - 1} nonzero profiles per graph.";
+    }
 }

@@ -139,9 +139,76 @@ theorem card_avoids_error_bound (n : ℕ) {support : Finset ℕ}
       exact nat_div_error n (t.prod id) dPos
     _ = (2:ℝ)^support.card := by simp [Finset.card_powerset]
 
+/-- Transfer products of divisibility indicators to reciprocal squarefree moduli.
+The prime function can repeat values at different indices. -/
+theorem divisibility_product_transfer {ι : Type*} [DecidableEq ι] (n : ℕ)
+    (s : Finset ι) (prime : ι → ℕ) (weight : ι → ℝ)
+    (hp : ∀ i ∈ s, (prime i).Prime) (hw : ∀ i ∈ s, |weight i| ≤ 1) :
+    |(∑ k ∈ Finset.range n, ∏ i ∈ s, ((if prime i ∣ k+1 then (1:ℝ) else 0) + weight i)) -
+      (n:ℝ)*(∑ t ∈ s.powerset, (∏ i ∈ s \ t, weight i)/(((t.image prime).prod id:ℕ):ℝ))| ≤
+      (2:ℝ)^s.card := by
+  classical
+  let divisor (t : Finset ι) := (t.image prime).prod id
+  let coeff (t : Finset ι) := ∏ i ∈ s \ t, weight i
+  let indicator (k : ℕ) (i : ι) : ℝ := if prime i ∣ k+1 then 1 else 0
+  change |(∑ k ∈ Finset.range n, ∏ i ∈ s, (indicator k i + weight i)) -
+    (n:ℝ)*(∑ t ∈ s.powerset, coeff t/(divisor t:ℝ))| ≤ _
+  have imagePrime (t : Finset ι) (ht : t ⊆ s) (r : ℕ) (hr : r ∈ t.image prime) : r.Prime := by
+    obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp hr
+    exact hp i (ht hi)
+  have count (t : Finset ι) (ht : t ⊆ s) :
+      (∑ k ∈ Finset.range n, ∏ i ∈ t, indicator k i) = ((n/divisor t:ℕ):ℝ) := by
+    have shape (k : ℕ) :
+        (∏ i ∈ t, indicator k i) = if divisor t ∣ k+1 then (1:ℝ) else 0 := by
+      have characterization : divisor t ∣ k+1 ↔ ∀ i ∈ t, prime i ∣ k+1 := by
+        rw [show divisor t = (t.image prime).prod id by rfl, prod_dvd_iff (imagePrime t ht)]
+        constructor
+        · exact fun h i hi => h _ (Finset.mem_image_of_mem prime hi)
+        · intro h r hr
+          obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp hr
+          exact h i hi
+      by_cases hd : divisor t ∣ k+1
+      · rw [if_pos hd]
+        exact Finset.prod_eq_one fun i hi => if_pos (characterization.mp hd i hi)
+      · rw [if_neg hd]
+        obtain ⟨i, hi, hnot⟩ : ∃ i ∈ t, ¬ prime i ∣ k+1 := by
+          by_contra! all
+          exact hd (characterization.mpr all)
+        exact Finset.prod_eq_zero hi (if_neg hnot)
+    simp_rw [shape]
+    rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_one, Nat.card_multiples]
+  have expansion :
+      (∑ k ∈ Finset.range n, ∏ i ∈ s, (indicator k i + weight i)) =
+        ∑ t ∈ s.powerset, ((n/divisor t:ℕ):ℝ)*coeff t := by
+    simp_rw [Finset.prod_add _ _ s]
+    rw [Finset.sum_comm]
+    apply Finset.sum_congr rfl
+    intro t ht
+    change ∑ k ∈ Finset.range n, (∏ i ∈ t, indicator k i)*coeff t = _
+    rw [← Finset.sum_mul, count t (Finset.mem_powerset.mp ht)]
+  rw [expansion, Finset.mul_sum, ← Finset.sum_sub_distrib]
+  refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
+  calc
+    _ ≤ ∑ _ ∈ s.powerset, (1:ℝ) := by
+      apply Finset.sum_le_sum
+      intro t ht
+      have pos : 0 < divisor t :=
+        Finset.prod_pos fun r hr => (imagePrime t (Finset.mem_powerset.mp ht) r hr).pos
+      have coeffLe : |coeff t| ≤ 1 := by
+        rw [show coeff t = ∏ i ∈ s \ t, weight i by rfl, Finset.abs_prod]
+        exact Finset.prod_le_one (fun i _ => abs_nonneg (weight i))
+          (fun i hi => hw i (Finset.mem_sdiff.mp hi).1)
+      have factor :
+          ((n/divisor t:ℕ):ℝ)*coeff t - (n:ℝ)*(coeff t/(divisor t:ℝ)) =
+            (((n/divisor t:ℕ):ℝ)-(n:ℝ)/(divisor t:ℝ))*coeff t := by ring
+      rw [factor, abs_mul]
+      exact mul_le_one₀ (nat_div_error n (divisor t) pos) (abs_nonneg _) coeffLe
+    _ = (2:ℝ)^s.card := by simp [Finset.card_powerset]
+
 end EnotsWolleyCofactors
 
 #print axioms EnotsWolleyCofactors.card_avoids_eq_sum
 
 
 #print axioms EnotsWolleyCofactors.card_avoids_error_bound
+#print axioms EnotsWolleyCofactors.divisibility_product_transfer

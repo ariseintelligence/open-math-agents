@@ -1,4 +1,4 @@
-import Mathlib
+import PrimeExchange
 
 namespace EnotsWolleyExceptions
 
@@ -95,7 +95,119 @@ theorem fourth_moment_controls_low_count {items : Finset ℕ} {f : ℕ → ℝ} 
         _ = _ := by ring
     _ ≤ _ := Finset.sum_le_sum_of_subset_of_nonneg subset (fun _ _ _ => by positivity)
 
+private theorem target_part_reciprocal_sum (X : ℕ) {support values : Finset ℕ}
+    (prime : ∀ p ∈ support, p.Prime)
+    (valid : ∀ c ∈ values, 0 < c ∧ c ≤ X ∧ c.primeFactors = support) :
+    (∑ c ∈ values, (c:ℝ)^(-(1/4):ℝ)) ≤
+      ∏ p : ↥support, (1-((p:ℕ):ℝ)^(-(1/4):ℝ))⁻¹ := by
+  classical
+  let α : ℝ := -(1/4)
+  let exponents (c : ℕ) (p : ↥support) := c.factorization p
+  let q (p : ↥support) : ℝ := ((p:ℕ):ℝ)^α
+  change (∑ c ∈ values, (c:ℝ)^α) ≤ ∏ p : ↥support, (1-q p)⁻¹
+  have product (c : ℕ) (hc : c ∈ values) :
+      (∏ p : ↥support, (p:ℕ)^exponents c p) = c := by
+    change (∏ p : ↥support, (p:ℕ)^c.factorization p) = c
+    rw [← Finset.prod_subtype support (fun _ => Iff.rfl) (fun p => p^c.factorization p),
+      ← (valid c hc).2.2]
+    exact (Nat.prod_primeFactors_pow_factorization (valid c hc).1.ne').symm
+  have unique : Set.InjOn exponents (↑values : Set ℕ) := by
+    intro c hc d hd eq
+    rw [← product c hc, ← product d hd, eq]
+  have contained : values.image exponents ⊆
+      Fintype.piFinset (fun _ : ↥support => Finset.range (X+1)) := by
+    intro a ha
+    obtain ⟨c, hc, rfl⟩ := Finset.mem_image.mp ha
+    apply Fintype.mem_piFinset.mpr
+    intro p
+    apply Finset.mem_range.mpr
+    exact (Nat.factorization_lt p (valid c hc).1.ne').trans_le
+      (Nat.le_succ_of_le (valid c hc).2.1)
+  have factors (c : ℕ) (hc : c ∈ values) :
+      (∏ p : ↥support, (q p)^exponents c p) = (c:ℝ)^α := by
+    have term (p : ↥support) :
+        (q p)^exponents c p = (((p:ℕ)^exponents c p:ℕ):ℝ)^α := by
+      rw [Nat.cast_pow]
+      have nonneg : 0 ≤ ((p:ℕ):ℝ) := by positivity
+      change (((p:ℕ):ℝ)^α)^exponents c p = _
+      calc
+        _ = ((p:ℕ):ℝ)^(α*(exponents c p:ℝ)) := by
+          rw [Real.rpow_mul nonneg, Real.rpow_natCast]
+        _ = ((p:ℕ):ℝ)^((exponents c p:ℝ)*α) := by rw [mul_comm]
+        _ = _ := by rw [Real.rpow_mul nonneg, Real.rpow_natCast]
+    simp_rw [term]
+    rw [Real.finsetProd_rpow _ _ (fun p _ => by positivity), ← Nat.cast_prod, product c hc]
+  calc
+    _ = ∑ a ∈ values.image exponents, ∏ p : ↥support, (q p)^a p := by
+      rw [Finset.sum_image unique]
+      exact Finset.sum_congr rfl fun c hc => (factors c hc).symm
+    _ ≤ ∑ a ∈ Fintype.piFinset (fun _ : ↥support => Finset.range (X+1)),
+        ∏ p : ↥support, (q p)^a p :=
+      Finset.sum_le_sum_of_subset_of_nonneg contained (fun _ _ _ => by positivity)
+    _ = ∏ p : ↥support, ∑ i ∈ Finset.range (X+1), (q p)^i := by
+      rw [← Finset.prod_univ_sum]
+    _ ≤ _ := by
+      refine Finset.prod_le_prod (fun _ _ => by positivity) ?_
+      intro p _
+      have greater : 1 < ((p:ℕ):ℝ) := by exact_mod_cast (prime p p.property).one_lt
+      have qLt : q p < 1 := Real.rpow_lt_one_of_one_lt_of_neg greater (by norm_num [α])
+      rw [← one_div]
+      apply (le_div_iff₀ (sub_pos.mpr qLt)).mpr
+      rw [geom_sum_mul_neg]
+      have nonneg : 0 ≤ (q p)^(X+1) := by positivity
+      linarith
+
+open Classical in
+/-- A fixed prime support has a uniform bound on the integers with a large target part. -/
+theorem large_target_part_count_le (X : ℕ) {support : Finset ℕ} {K : ℝ} (Kpos : 0 < K)
+    (prime : ∀ p ∈ support, p.Prime) :
+    ((((Finset.range X).filter fun k => support ⊆ (k+1).primeFactors ∧
+      K < (EnotsWolleyExchange.targetPart support (k+1):ℝ)).card):ℝ) ≤
+      (X:ℝ)*K^(-(3/4):ℝ)*(∏ p : ↥support, (1-((p:ℕ):ℝ)^(-(1/4):ℝ))⁻¹) := by
+  let bad := (Finset.range X).filter fun k => support ⊆ (k+1).primeFactors ∧
+    K < (EnotsWolleyExchange.targetPart support (k+1):ℝ)
+  let values : Finset ℕ := (Finset.range (X+1)).filter fun c => 0 < c ∧ c.primeFactors = support ∧ K < (c:ℝ)
+  let hit (c : ℕ) := (Finset.range X).filter fun k => c ∣ k+1
+  have included : bad ⊆ values.biUnion hit := by
+    intro k hk
+    obtain ⟨kMem, full, large⟩ := Finset.mem_filter.mp hk
+    have kPos : 0 < k+1 := by omega
+    let c := EnotsWolleyExchange.targetPart support (k+1)
+    obtain ⟨pos, supportEq, d, _, fact, _⟩ := EnotsWolleyExchange.target_part_factorization kPos full
+    have dvd : c ∣ k+1 := ⟨d, fact⟩
+    have cLe : c ≤ X := (Nat.le_of_dvd kPos dvd).trans (Nat.succ_le_of_lt (Finset.mem_range.mp kMem))
+    exact Finset.mem_biUnion.mpr ⟨c, Finset.mem_filter.mpr
+      ⟨Finset.mem_range.mpr (Nat.lt_succ_of_le cLe), pos, supportEq, large⟩,
+      Finset.mem_filter.mpr ⟨kMem, dvd⟩⟩
+  have valid (c : ℕ) (hc : c ∈ values) : 0 < c ∧ c ≤ X ∧ c.primeFactors = support := by
+    obtain ⟨cMem, pos, supportEq, _⟩ := Finset.mem_filter.mp hc
+    exact ⟨pos, Nat.le_of_lt_succ (Finset.mem_range.mp cMem), supportEq⟩
+  have count : bad.card ≤ ∑ c ∈ values, (hit c).card :=
+    (Finset.card_le_card included).trans Finset.card_biUnion_le
+  change (bad.card:ℝ) ≤ _
+  calc
+    _ ≤ ∑ c ∈ values, ((hit c).card:ℝ) := by exact_mod_cast count
+    _ ≤ ∑ c ∈ values, ((X:ℝ)*K^(-(3/4):ℝ))*(c:ℝ)^(-(1/4):ℝ) := by
+      apply Finset.sum_le_sum
+      intro c hc
+      have cPos : 0 < (c:ℝ) := by exact_mod_cast (valid c hc).1
+      have order : (c:ℝ)^(-(3/4):ℝ) ≤ K^(-(3/4):ℝ) :=
+        Real.rpow_le_rpow_of_nonpos Kpos (Finset.mem_filter.mp hc).2.2.2.le (by norm_num)
+      unfold hit
+      rw [Nat.card_multiples]
+      calc
+        _ ≤ (X:ℝ)/(c:ℝ) := (le_div_iff₀ cPos).mpr (by exact_mod_cast Nat.div_mul_le_self X c)
+        _ = ((X:ℝ)*(c:ℝ)^(-(3/4):ℝ))*(c:ℝ)^(-(1/4):ℝ) := by
+          rw [mul_assoc, ← Real.rpow_add cPos, show (-(3/4):ℝ)+(-(1/4):ℝ) = -1 by norm_num,
+            Real.rpow_neg cPos.le, Real.rpow_one, div_eq_mul_inv]
+        _ ≤ _ := mul_le_mul_of_nonneg_right
+          (mul_le_mul_of_nonneg_left order (by positivity)) (by positivity)
+    _ = ((X:ℝ)*K^(-(3/4):ℝ))*(∑ c ∈ values, (c:ℝ)^(-(1/4):ℝ)) := by
+      rw [Finset.mul_sum]
+    _ ≤ _ := mul_le_mul_of_nonneg_left (target_part_reciprocal_sum X prime valid) (by positivity)
+
 end EnotsWolleyExceptions
 
 #print axioms EnotsWolleyExceptions.repeated_large_square_count_le
 #print axioms EnotsWolleyExceptions.fourth_moment_controls_low_count
+#print axioms EnotsWolleyExceptions.large_target_part_count_le

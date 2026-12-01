@@ -2,19 +2,19 @@ import IsotropicDependency
 
 namespace NonorthogonalSums
 
-private theorem redundant_plane_direction {p : ℕ} [Fact p.Prime] (d : Fin 3 → Grid p) :
-    ∃ i j k : Fin 3, (∀ l,l = i ∨ l = j ∨ l = k) ∧
+theorem redundant_plane_direction {p : ℕ} [Fact p.Prime] (d : Fin 3 → Grid p) :
+    ∃ i j k : Fin 3, i ≠ j ∧ i ≠ k ∧ (∀ l,l = i ∨ l = j ∨ l = k) ∧
       ∃ c e : ZMod p,d i = planeScale c (d j) + planeScale e (d k) := by
   have h012 : ∀ l : Fin 3,l = 0 ∨ l = 1 ∨ l = 2 := by decide
   have h102 : ∀ l : Fin 3,l = 1 ∨ l = 0 ∨ l = 2 := by decide
   have h201 : ∀ l : Fin 3,l = 2 ∨ l = 0 ∨ l = 1 := by decide
   by_cases h0 : d 0 = 0
-  · exact ⟨0,1,2,h012,0,0,by rw [h0]; ext <;> simp [planeScale]⟩
+  · exact ⟨0,1,2,by decide,by decide,h012,0,0,by rw [h0]; ext <;> simp [planeScale]⟩
   by_cases h01 : detPairing p (d 0) (d 1) = 0
   · obtain ⟨c,hc⟩ := det_orthogonal_line h0 h01
-    exact ⟨1,0,2,h102,c,0,by simp [hc,planeScale]⟩
+    exact ⟨1,0,2,by decide,by decide,h102,c,0,by simp [hc,planeScale]⟩
   · obtain ⟨z,hz⟩ := (detBasis (d 0) (d 1) h01).surjective (d 2)
-    exact ⟨2,0,1,h201,z.1,z.2,hz.symm⟩
+    exact ⟨2,0,1,by decide,by decide,h201,z.1,z.2,hz.symm⟩
 
 open OMA.S_mo_482432
 
@@ -37,7 +37,7 @@ theorem mo_482432_five_with_single_second_edge {p r n : ℕ}
   let : NeZero (p*r) := ⟨mul_ne_zero hp.ne_zero hr.ne_zero⟩
   let E := (ZMod.chineseRemainder cop).toAddEquiv
   let d (l : Fin 3) : Grid p := ((E (pairing a (w l))).1,(E (pairing b (w l))).1)
-  obtain ⟨i,j,k,hIndices,c,e,hRel⟩ := redundant_plane_direction d
+  obtain ⟨i,j,k,_,_,hIndices,c,e,hRel⟩ := redundant_plane_direction d
   let T : Finset (Vec (p*r) n) := {a,b,w j,w k}
   have hv : w j ∈ T := by simp [T]
   have hw : w k ∈ T := by simp [T]

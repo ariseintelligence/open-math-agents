@@ -86,13 +86,14 @@ set_option maxHeartbeats 1200000 in
 /-- An axis pair whose order annihilates all incident pairings removes
 both axes. The cover for the remaining indexed family may be supplied
 uniformly on the resulting orthogonal complement. -/
-theorem cover_indexed_splittable_pair {V : Type u} [AddCommGroup V] [Finite V]
+theorem cover_indexed_splittable_pair_with_projection {V : Type u} [AddCommGroup V] [Finite V]
     [Finite C] [IsAddCyclic C] (hOdd : ∀ x : C,addOrderOf x % 2 = 1)
     (B : Pairing V C) (alt : ∀ x,B x x = 0) (u v : V) (q : I → V)
     (huv : B u v ≠ 0)
     (hAnn : ∀ i,addOrderOf (B u v) • B (q i) u = 0 ∧ addOrderOf (B u v) • B (q i) v = 0)
     (hRemaining : ∀ (H : Type u) [AddCommGroup H] [Finite H], ∀ (P : Pairing H C),
       (∀ x,P x x = 0) → ∀ z : I → H,
+      (∀ i j,addOrderOf (B u v) • (B (q i) (q j) - P (z i) (z j)) = 0) →
       HasCover (directionStep P (indexedSignedDirections z)) (active P (indexedSignedDirections z))) :
     HasCover (directionStep B (adjoinSigned u (adjoinSigned v (indexedSignedDirections q))))
       (active B (adjoinSigned u (adjoinSigned v (indexedSignedDirections q)))) := by
@@ -162,8 +163,39 @@ theorem cover_indexed_splittable_pair {V : Type u} [AddCommGroup V] [Finite V]
   rw [image_adjoinSigned,image_adjoinSigned,image_indexed_signed_of_neg t π (fun i => map_neg π (t i))]
   obtain ⟨H,e,e₁,e₂,hCoord⟩ := plane_split A hAltA φ hφ _ _
     (kills U hR₁) (kills V' hR₂) hφ1.symm hAxis₁ hAxis₂
+  let L := pullPairing A H.subtype
+  let z (i : I) := (e.symm (π (t i))).2
+  have hValues (i j : I) : addOrderOf (B u v) • (B (q i) (q j) - L (z i) (z j)) = 0 := by
+    let x := e.symm (π (t i))
+    let y := e.symm (π (t j))
+    have he : splitPairing φ L x y = B (q i) (q j) := by
+      calc
+        _ = A (e x) (e y) := hCoord x y
+        _ = A (π (t i)) (π (t j)) := by simp only [x,y,e.apply_symm_apply]
+        _ = _ := rfl
+    rw [← he,splitPairing_apply]
+    change d • (φ (x.1.1 * y.1.2 - x.1.2 * y.1.1) + L (z i) (z j) - L (z i) (z j)) = 0
+    rw [add_sub_cancel_right]
+    exact (hRange _).mp ⟨_,rfl⟩
   exact cover_split_indexed_projection hd dOdd A hAltA _ _ (π ∘ t) φ hφ H e e₁ e₂ hCoord
-    (hRemaining H (pullPairing A H.subtype) (fun x => hAltA x.1) (fun i => (e.symm (π (t i))).2))
+    (hRemaining H L (fun x => hAltA x.1) z hValues)
+
+set_option maxHeartbeats 800000 in
+/-- The axis pair can be removed when the resulting indexed family
+has a cover without any further restrictions. -/
+theorem cover_indexed_splittable_pair {V : Type u} [AddCommGroup V] [Finite V]
+    [Finite C] [IsAddCyclic C] (hOdd : ∀ x : C,addOrderOf x % 2 = 1)
+    (B : Pairing V C) (alt : ∀ x,B x x = 0) (u v : V) (q : I → V)
+    (huv : B u v ≠ 0)
+    (hAnn : ∀ i,addOrderOf (B u v) • B (q i) u = 0 ∧ addOrderOf (B u v) • B (q i) v = 0)
+    (hRemaining : ∀ (H : Type u) [AddCommGroup H] [Finite H], ∀ (P : Pairing H C),
+      (∀ x,P x x = 0) → ∀ z : I → H,
+      HasCover (directionStep P (indexedSignedDirections z)) (active P (indexedSignedDirections z))) :
+    HasCover (directionStep B (adjoinSigned u (adjoinSigned v (indexedSignedDirections q))))
+      (active B (adjoinSigned u (adjoinSigned v (indexedSignedDirections q)))) := by
+  apply cover_indexed_splittable_pair_with_projection hOdd B alt u v q huv hAnn
+  intro H _ _ P hAltP z _
+  exact hRemaining H P hAltP z
 
 set_option maxHeartbeats 1200000 in
 theorem cover_two_prime_splittable_pair_and_at_most_four {V : Type u} [AddCommGroup V] [Finite V]
@@ -218,6 +250,7 @@ theorem mo_482432_two_prime_splittable_pair_and_at_most_four
 
 end NonorthogonalSums
 
+#print axioms NonorthogonalSums.cover_indexed_splittable_pair_with_projection
 #print axioms NonorthogonalSums.cover_indexed_splittable_pair
 #print axioms NonorthogonalSums.cover_two_prime_splittable_pair_and_at_most_four
 #print axioms NonorthogonalSums.mo_482432_two_prime_splittable_pair_and_at_most_four

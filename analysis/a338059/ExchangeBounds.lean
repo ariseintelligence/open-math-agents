@@ -170,6 +170,60 @@ theorem rescale_below {p u X : ℕ} (hp : p.Prime) (hu : 0 < u) (hX : u*p < X) :
       Nat.primeFactors_prime_pow jPos.ne' hp]
 
 
+private theorem log_le_twice_sqrt {x : ℝ} (hx : 0 < x) : Real.log x ≤ 2 * Real.sqrt x := by
+  have bound := Real.log_le_sub_one_of_pos (Real.sqrt_pos.2 hx)
+  rw [Real.log_sqrt hx.le] at bound
+  linarith
+
+/-- An elementary polynomial upper bound on the height of a given prime count. -/
+theorem prime_count_polynomial_bound (n : ℕ) :
+    n ≤ 16*((Nat.primesLE n).card + 2)^2 := by
+  by_cases hn : n = 0
+  · simp [hn]
+  let x : ℝ := n
+  let count : ℝ := (Nat.primesLE n).card
+  have xOne : 1 ≤ x := by
+    dsimp [x]
+    exact_mod_cast (show 1 ≤ n by omega)
+  have xPos : 0 < x := by linarith
+  have countNonneg : 0 ≤ count := by dsimp [count]; positivity
+  have logTwo : (1/2 : ℝ) ≤ Real.log 2 := by
+    have h := Real.log_le_sub_one_of_pos (x := (1/2 : ℝ)) (by norm_num)
+    rw [show (1/2 : ℝ) = (2 : ℝ)⁻¹ by norm_num, Real.log_inv] at h
+    linarith
+  have low : x*Real.log 2 - Real.log (x+1) ≤ Chebyshev.psi x := by
+    simpa only [x] using Chebyshev.psi_ge n
+  have high : Chebyshev.psi x ≤ count*Real.log x := by
+    simpa only [x, count, Nat.primesLE_card_eq_primeCounting] using
+      Chebyshev.psi_le_primeCounting_mul_log n
+  have logX := mul_le_mul_of_nonneg_left (log_le_twice_sqrt xPos) countNonneg
+  have fourSqrt : Real.sqrt (4 : ℝ) = 2 := by
+    rw [show (4 : ℝ) = 2^2 by norm_num, Real.sqrt_sq (by norm_num)]
+  have sqrtAdd : Real.sqrt (x+1) ≤ 2*Real.sqrt x := by
+    calc
+      Real.sqrt (x+1) ≤ Real.sqrt (4*x) := Real.sqrt_le_sqrt (by linarith)
+      _ = _ := by rw [Real.sqrt_mul (by norm_num : 0 ≤ (4:ℝ)), fourSqrt]
+  have logAdd : Real.log (x+1) ≤ 4*Real.sqrt x := by
+    have h := log_le_twice_sqrt (show 0 < x+1 by linarith)
+    linarith
+  have half : x*(1/2) ≤ x*Real.log 2 := mul_le_mul_of_nonneg_left logTwo xPos.le
+  have simple : x ≤ (4*(count+2))*Real.sqrt x := by
+    nlinarith [low, high, logX, logAdd, half]
+  have sqrtPos := Real.sqrt_pos.2 xPos
+  have square := Real.sq_sqrt xPos.le
+  have cosq : Real.sqrt x * Real.sqrt x ≤ (4*(count+2))*Real.sqrt x := by
+    simpa only [← pow_two, square] using simple
+  have sqrtBound : Real.sqrt x ≤ 4*(count+2) := by
+    by_contra! wrong
+    exact (not_lt_of_ge cosq) (mul_lt_mul_of_pos_right wrong sqrtPos)
+  have realBound : x ≤ 16*(count+2)^2 := by
+    calc
+      x = (Real.sqrt x)^2 := square.symm
+      _ ≤ (4*(count+2))^2 := pow_le_pow_left₀ sqrtPos.le sqrtBound 2
+      _ = 16*(count+2)^2 := by ring
+  dsimp [x, count] at realBound
+  exact_mod_cast realBound
+
 end EnotsWolleyExchange
 
 #print axioms EnotsWolleyExchange.outgoing_constant_gt_incoming
@@ -178,3 +232,5 @@ end EnotsWolleyExchange
 
 #print axioms EnotsWolleyExchange.rescale_above
 #print axioms EnotsWolleyExchange.rescale_below
+
+#print axioms EnotsWolleyExchange.prime_count_polynomial_bound

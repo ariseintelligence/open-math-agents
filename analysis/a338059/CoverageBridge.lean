@@ -1,4 +1,6 @@
 import OMAReductions.R_oeis_a338059_R1_H2_R1
+import ExchangeBounds
+import CofactorCount
 
 -- Step oeis-a338059.R1.H2.R1.H2
 -- Prime recurrence follows the argument in Lemma 4.1 of https://arxiv.org/abs/2609.18054v5.
@@ -497,25 +499,31 @@ def SupportAllowed (support : Finset ℕ) (i : ℕ) : Prop :=
     Disjoint support (W (i+1)).primeFactors ∧
     ¬ support ⊆ (W (i+2)).primeFactors
 
+/-- An admissible positive value below the chosen value has already been used. -/
+theorem smaller_admissible_is_historical {v i : ℕ} (hv : 0 < v)
+    (smaller : v < W (i+3)) (h : SupportAllowed v.primeFactors i) :
+    v ∈ wtab (i+2) := by
+  by_contra unused
+  rcases h with ⟨overlap, avoids, novelty⟩
+  rw [Nat.disjoint_primeFactors hv.ne' (W_pos (i := i+2) (by omega)).ne'] at overlap
+  rw [Nat.disjoint_primeFactors hv.ne' (W_pos (i := i+1) (by omega)).ne'] at avoids
+  rw [Nat.coprime_iff_gcd_eq_one] at overlap
+  have gcdPos := Nat.gcd_pos_of_pos_left (W (i+2)) hv
+  have chosen : W (i+3) ≤ v := by
+    rw [W_is_inf]
+    exact Nat.sInf_le (show v ∈ candidates i from
+      ⟨hv, unused, by omega, avoids.gcd_eq_one, novelty⟩)
+  exact (not_le_of_gt smaller) chosen
+
 /-- Once a missing value is below all later selections, its support is never admissible. -/
 theorem omitted_support_eventually_blocked {v : ℕ} (hv : 0 < v)
     (omitted : ¬ ∃ i : ℕ, 0 < i ∧ W i = v) :
     ∃ cutoff : ℕ, ∀ i : ℕ, cutoff < i → ¬ SupportAllowed v.primeFactors i := by
   obtain ⟨N, hN⟩ := W_eventually_gt v
   refine ⟨N, fun i hi h => ?_⟩
-  rcases h with ⟨overlap, avoids, novelty⟩
-  rw [Nat.disjoint_primeFactors hv.ne' (W_pos (i := i+2) (by omega)).ne'] at overlap
-  rw [Nat.disjoint_primeFactors hv.ne' (W_pos (i := i+1) (by omega)).ne'] at avoids
-  rw [Nat.coprime_iff_gcd_eq_one] at overlap
-  have gcdPos := Nat.gcd_pos_of_pos_left (W (i+2)) hv
-  have new : v ∉ wtab (i+2) := by
-    intro hin
-    obtain ⟨j, hj, _, eq⟩ := table_mem_iff.mp hin
-    exact omitted ⟨j, hj, eq⟩
-  have upper : W (i+3) ≤ v := by
-    rw [W_is_inf]
-    exact Nat.sInf_le (show v ∈ candidates i from ⟨hv, new, by omega, avoids.gcd_eq_one, novelty⟩)
-  exact (not_le_of_gt (hN (i+3) (by omega))) upper
+  have previous := smaller_admissible_is_historical hv (hN (i+3) (by omega)) h
+  obtain ⟨j, hj, _, eq⟩ := table_mem_iff.mp previous
+  exact omitted ⟨j, hj, eq⟩
 
 /-- A late entry starts with all support primes, and the term two places later has none. -/
 theorem episode_start_is_full {support : Finset ℕ} {i : ℕ}
@@ -593,9 +601,772 @@ theorem count_proper_le_full_after_free {support : Finset ℕ} {cutoff anchor : 
     change i-1 = j-1 at eq
     omega
 
+def ProperAt (support : Finset ℕ) (i : ℕ) : Prop :=
+  CoversAt support i ∧ ¬ support ⊆ (W i).primeFactors
+
+/-- A full term after a free or full term has an earlier proper value within a factor of p. -/
+theorem near_height_proper_replacement {support : Finset ℕ} {p q i : ℕ}
+    (hp : p.Prime) (hq : q.Prime) (pMem : p ∈ support) (qMem : q ∈ support) (hqne : q ≠ p)
+    (full : support ⊆ (W (i+3)).primeFactors)
+    (prev : (¬ CoversAt support (i+2)) ∨ support ⊆ (W (i+2)).primeFactors) :
+    ∃ j : ℕ, 0 < j ∧ j ≤ i+2 ∧ ProperAt support j ∧
+      W (i+3) < p*W j ∧ W j < W (i+3) := by
+  have pNext := Nat.dvd_of_mem_primeFactors (full pMem)
+  have qNext := Nat.dvd_of_mem_primeFactors (full qMem)
+  have outsidePrime : ∃ h : ℕ, h.Prime ∧ h ∉ support ∧ h ∣ W (i+3) ∧
+      ((p ∣ W (i+2) ∧ ¬ h ∣ W (i+2)) ∨ (h ∣ W (i+2) ∧ ¬ p ∣ W (i+2))) := by
+    rcases prev with free | fullPrev
+    · obtain ⟨h, hh, hnext, hprev⟩ := W_overlap i
+      exact ⟨h, hh, fun hmem => free ⟨h, hmem, hprev⟩, hnext,
+        Or.inr ⟨hprev, fun hdiv => free ⟨p, pMem, hdiv⟩⟩⟩
+    · have novelty : ¬ (W (i+3)).primeFactors ⊆ (W (i+2)).primeFactors :=
+        (W_properties i).2.2.2.2.2.2
+      obtain ⟨h, hin, hout⟩ := Finset.not_subset.mp novelty
+      have data := Nat.mem_primeFactors.mp hin
+      have hPrevPos := W_pos (i := i+2) (by omega)
+      exact ⟨h, data.1, fun hmem => hout (fullPrev hmem), data.2.1, Or.inl
+        ⟨Nat.dvd_of_mem_primeFactors (fullPrev pMem),
+          fun hd => hout (Nat.mem_primeFactors.mpr ⟨data.1, hd, hPrevPos.ne'⟩)⟩⟩
+  obtain ⟨h, hh, hOutside, hNext, aligned⟩ := outsidePrime
+  have hneP : h ≠ p := fun he => hOutside (he.symm ▸ pMem)
+  have qneH : q ≠ h := fun he => hOutside (he ▸ qMem)
+  have noQuotient (e : ℕ) : ¬ q ∣ h*p^e := by
+    intro hd
+    rcases hq.dvd_mul.mp hd with hhdiv | hpdiv
+    · exact qneH (prime_eq_of_dvd hq hh hhdiv)
+    · exact hqne (prime_eq_of_dvd hq hp (hq.dvd_of_dvd_pow hpdiv))
+  have havePair : h*p ∣ W (i+3) :=
+    ((Nat.coprime_primes hh hp).mpr hneP).mul_dvd_of_dvd_of_dvd hNext pNext
+  have below : h*p < W (i+3) := by
+    refine lt_of_le_of_ne (Nat.le_of_dvd (W_pos (i := i+3) (by omega)) havePair) ?_
+    intro eq
+    exact noQuotient 1 (by simpa only [pow_one, eq] using qNext)
+  obtain ⟨e, _, belowNext, near, _, factors⟩ :=
+    EnotsWolleyExchange.rescale_below hp hh.pos below
+  have shape : (h*p^e).primeFactors = {p,h} := by
+    rw [factors, hh.primeFactors]
+    ext r
+    simp [or_comm]
+  have above : W (i+3) < p*(h*p^e) := by
+    refine lt_of_le_of_ne near ?_
+    intro eq
+    have prod : p*(h*p^e) = h*p^(e+1) := by rw [pow_succ]; ac_rfl
+    exact noQuotient (e+1) (by rwa [← prod, ← eq])
+  have noBack {r : ℕ} (hr : r.Prime) (hnext : r ∣ W (i+3)) : ¬ r ∣ W (i+1) :=
+    fun hdiv => hr.not_dvd_one ((W_lagTwo i).gcd_eq_one ▸ Nat.dvd_gcd hnext hdiv)
+  have pAvoid := noBack hp pNext
+  have hAvoid := noBack hh hNext
+  have avoid : Disjoint ({p,h} : Finset ℕ) (W (i+1)).primeFactors := by
+    refine Finset.disjoint_left.mpr ?_
+    intro r hr hb
+    rcases (show r = p ∨ r = h by simpa using hr) with rfl | rfl
+    · exact pAvoid (Nat.dvd_of_mem_primeFactors hb)
+    · exact hAvoid (Nat.dvd_of_mem_primeFactors hb)
+  have allowed : SupportAllowed (h*p^e).primeFactors i := by
+    rw [shape]
+    have hpos := W_pos (i := i+2) (by omega)
+    constructor
+    · intro hd
+      rcases aligned with ⟨pa, _⟩ | ⟨ha, _⟩
+      · exact Finset.disjoint_left.mp hd (by simp : p ∈ ({p,h} : Finset ℕ))
+          (Nat.mem_primeFactors.mpr ⟨hp, pa, hpos.ne'⟩)
+      · exact Finset.disjoint_left.mp hd (by simp : h ∈ ({p,h} : Finset ℕ))
+          (Nat.mem_primeFactors.mpr ⟨hh, ha, hpos.ne'⟩)
+    · refine ⟨avoid, fun hs => ?_⟩
+      rcases aligned with ⟨_, hn⟩ | ⟨_, pn⟩
+      · exact hn (Nat.dvd_of_mem_primeFactors (hs (by simp : h ∈ ({p,h} : Finset ℕ))))
+      · exact pn (Nat.dvd_of_mem_primeFactors (hs (by simp : p ∈ ({p,h} : Finset ℕ))))
+  have vol : 0 < h*p^e := Nat.mul_pos hh.pos (pow_pos hp.pos _)
+  obtain ⟨j, jpos, jle, eq⟩ :=
+    table_mem_iff.mp (smaller_admissible_is_historical vol belowNext allowed)
+  refine ⟨j, jpos, jle, ?_, ?_, ?_⟩
+  · constructor
+    · have mem : p ∈ (h*p^e).primeFactors := by rw [shape]; simp
+      exact ⟨p, pMem, eq.symm ▸ Nat.dvd_of_mem_primeFactors mem⟩
+    · intro contained
+      exact noQuotient e (eq ▸ Nat.dvd_of_mem_primeFactors (contained qMem))
+  · simpa only [eq] using above
+  · simpa only [eq] using belowNext
+
+/-- Every late full term has a prior proper term within the same multiplicative bound. -/
+theorem full_value_bound_after_free {support : Finset ℕ} {p q cutoff anchor i : ℕ}
+    (primes : ∀ r ∈ support, r.Prime)
+    (pMem : p ∈ support) (qMem : q ∈ support) (hne : q ≠ p)
+    (blocked : ∀ n, cutoff < n → ¬ SupportAllowed support n)
+    (anchorLate : cutoff+1 < anchor) (free : ¬ CoversAt support anchor)
+    (prevLate : anchor ≤ i+2) (full : support ⊆ (W (i+3)).primeFactors) :
+    ∃ j : ℕ, 0 < j ∧ j ≤ i+2 ∧ ProperAt support j ∧ W (i+3) < p*W j := by
+  have prev : (¬ CoversAt support (i+2)) ∨ support ⊆ (W (i+2)).primeFactors := by
+    by_cases hc : CoversAt support (i+2)
+    · right
+      by_contra notFull
+      have later : anchor < i+2 := by
+        by_contra! h
+        have eq : i+2 = anchor := by omega
+        exact free (eq ▸ hc)
+      have earlier := proper_follows_full primes blocked anchorLate free (i+2) later hc notFull
+      rw [show i+2-1 = i+1 by omega] at earlier
+      have notCovered := full_excludes_two_later (show 0 < i+1 by omega) primes earlier
+      exact notCovered ⟨p, pMem, Nat.dvd_of_mem_primeFactors (full pMem)⟩
+    · exact Or.inl hc
+  obtain ⟨j, jpos, jle, proper, bound, _⟩ :=
+    near_height_proper_replacement (primes p pMem) (primes q qMem) pMem qMem hne full prev
+  exact ⟨j, jpos, jle, proper, bound⟩
+
+/-- Arbitrarily late entries yield arbitrarily large proper values. -/
+theorem proper_values_unbounded_of_late_entries {support : Finset ℕ} {p q cutoff : ℕ}
+    (primes : ∀ r ∈ support, r.Prime)
+    (pMem : p ∈ support) (qMem : q ∈ support) (hne : q ≠ p)
+    (blocked : ∀ n, cutoff < n → ¬ SupportAllowed support n)
+    (starts : ∀ n : ℕ, ∃ i : ℕ, n < i ∧ ¬ CoversAt support (i+1) ∧ CoversAt support (i+2))
+    (bound : ℕ) : ∃ j : ℕ, 0 < j ∧ ProperAt support j ∧ bound < W j := by
+  obtain ⟨threshold, big⟩ := W_eventually_gt (p*bound)
+  obtain ⟨i, hi, free, covered⟩ := starts (max threshold (cutoff+1))
+  have iLate : cutoff < i := by have := Nat.le_max_right threshold (cutoff+1); omega
+  have iPast : threshold < i := (Nat.le_max_left threshold (cutoff+1)).trans_lt hi
+  have full := (episode_start_is_full primes (blocked i iLate) free covered).1
+  have e1 : i-1+2 = i+1 := by omega
+  have e2 : i-1+3 = i+2 := by omega
+  obtain ⟨j, jpos, _, proper, larger, _⟩ :=
+    near_height_proper_replacement (i := i-1) (primes p pMem) (primes q qMem) pMem qMem hne
+      (by rwa [e2]) (Or.inl (by rwa [e1]))
+  rw [e2] at larger
+  exact ⟨j, jpos, proper, Nat.lt_of_mul_lt_mul_left ((big (i+2) (by omega)).trans larger)⟩
+
+/-- Unbounded proper values produce proper records above any index and any height. -/
+theorem proper_records_arbitrarily_late {support : Finset ℕ}
+    (unbounded : ∀ bound : ℕ, ∃ j : ℕ, 0 < j ∧ ProperAt support j ∧ bound < W j)
+    (N height : ℕ) :
+    ∃ j : ℕ, N < j ∧ height < W j ∧ ProperAt support j ∧
+      ∀ i : ℕ, 0 < i → i < j → ProperAt support i → W i < W j := by
+  classical
+  let bound := (wtab N).sum + height
+  have ex := unbounded bound
+  let j := Nat.find ex
+  have spec : 0 < j ∧ ProperAt support j ∧ bound < W j := Nat.find_spec ex
+  refine ⟨j, ?_, ?_, spec.2.1, ?_⟩
+  · by_contra! h
+    have hmem : W j ∈ wtab N := table_mem_iff.mpr ⟨j, spec.1, h, rfl⟩
+    have small := List.le_sum_of_mem hmem
+    have b := spec.2.2
+    dsimp [bound] at b
+    omega
+  · have b := spec.2.2
+    dsimp [bound] at b
+    omega
+  · intro i hi hij proper
+    have limit : W i ≤ bound := by
+      by_contra! h
+      exact Nat.find_min ex hij ⟨hi, proper, h⟩
+    exact limit.trans_lt spec.2.2
+
+/-- For a proper term after the cutoff, its full predecessor was preceded by a free term. -/
+theorem proper_neighborhood {support : Finset ℕ} {cutoff anchor i p : ℕ}
+    (primes : ∀ r ∈ support, r.Prime) (pMem : p ∈ support)
+    (blocked : ∀ n, cutoff < n → ¬ SupportAllowed support n)
+    (anchorLate : cutoff+1 < anchor) (free : ¬ CoversAt support anchor)
+    (late : anchor < i+3) (proper : ProperAt support (i+3)) :
+    (¬ CoversAt support (i+1)) ∧ support ⊆ (W (i+2)).primeFactors := by
+  have prev := proper_follows_full primes blocked anchorLate free (i+3) late proper.1 proper.2
+  rw [show i+3-1 = i+2 by omega] at prev
+  have prevCovered : CoversAt support (i+2) :=
+    ⟨p, pMem, Nat.dvd_of_mem_primeFactors (prev pMem)⟩
+  have prevLate : anchor < i+2 := by
+    by_contra! h
+    have eq : i+2 = anchor := by omega
+    exact free (eq ▸ prevCovered)
+  refine ⟨?_, prev⟩
+  intro olderCovered
+  have olderLate : anchor < i+1 := by
+    by_contra! h
+    have eq : i+1 = anchor := by omega
+    exact free (eq ▸ olderCovered)
+  by_cases olderFull : support ⊆ (W (i+1)).primeFactors
+  · have hno := full_excludes_two_later (show 0 < i+1 by omega) primes olderFull
+    exact hno proper.1
+  · have oldFull := proper_follows_full primes blocked anchorLate free (i+1)
+      olderLate olderCovered olderFull
+    rw [show i+1-1 = i by omega] at oldFull
+    have hno := full_excludes_two_later (show 0 < i by omega) primes oldFull
+    exact hno prevCovered
+
+/-- A smaller product with a coprime cofactor is an earlier proper value. -/
+theorem smaller_proper_products_occur {support : Finset ℕ} {p q u i : ℕ}
+    (hp : p.Prime) (hq : q.Prime) (pMem : p ∈ support) (qMem : q ∈ support) (hqp : q ≠ p)
+    (free : ¬ CoversAt support (i+1)) (full : support ⊆ (W (i+2)).primeFactors)
+    (hu : 1 < u) (hA : Nat.Coprime u (W (i+1))) (hB : Nat.Coprime u (W (i+2)))
+    (avoidsSupport : ∀ r ∈ support, ¬ r ∣ u) (smaller : p*u < W (i+3)) :
+    ∃ j : ℕ, 0 < j ∧ j ≤ i+2 ∧ ProperAt support j ∧ W j = p*u := by
+  have pos : 0 < p*u := Nat.mul_pos hp.pos (by omega)
+  have pd : p ∣ p*u := dvd_mul_right _ _
+  have pIn : p ∈ (p*u).primeFactors := Nat.mem_primeFactors.mpr ⟨hp, pd, pos.ne'⟩
+  obtain ⟨r, hr, hd⟩ := Nat.exists_prime_and_dvd (show u ≠ 1 by omega)
+  have rNoPrev : ¬ r ∣ W (i+2) :=
+    fun h => hr.not_dvd_one (hB.gcd_eq_one ▸ Nat.dvd_gcd hd h)
+  have rIn : r ∈ (p*u).primeFactors :=
+    Nat.mem_primeFactors.mpr ⟨hr, dvd_trans hd (dvd_mul_left u p), pos.ne'⟩
+  have pNoA : ¬ p ∣ W (i+1) := fun h => free ⟨p, pMem, h⟩
+  have cp : Nat.Coprime (p*u) (W (i+1)) := (hp.coprime_iff_not_dvd.mpr pNoA).mul_left hA
+  have admissible : SupportAllowed (p*u).primeFactors i := by
+    refine ⟨fun hdj => Finset.disjoint_left.mp hdj pIn (full pMem), ?_, ?_⟩
+    · exact (Nat.disjoint_primeFactors pos.ne' (W_pos (i := i+1) (by omega)).ne').mpr cp
+    · exact fun hs => rNoPrev (Nat.dvd_of_mem_primeFactors (hs rIn))
+  obtain ⟨j, hj, hjle, eq⟩ :=
+    table_mem_iff.mp (smaller_admissible_is_historical pos smaller admissible)
+  refine ⟨j, hj, hjle, ⟨⟨p, pMem, eq.symm ▸ pd⟩, ?_⟩, eq⟩
+  intro wrong
+  have qd : q ∣ p*u := eq ▸ Nat.dvd_of_mem_primeFactors (wrong qMem)
+  rcases hq.dvd_mul.mp qd with qDP | qDU
+  · exact hqp (prime_eq_of_dvd hq hp qDP)
+  · exact avoidsSupport q qMem qDU
+
+/-- A completed debut above the historical p-multiple bound forces a small term two places later. -/
+theorem bounded_after_large_debut {p Q U N i : ℕ}
+    (hp : p.Prime) (hQ : Q.Prime) (pLe : p ≤ U) (big : U < Q)
+    (finish : i+5 ≤ N)
+    (bound : ∀ j : ℕ, 0 < j → j ≤ N → p ∣ W j → W j ≤ U)
+    (newQ : ∀ j : ℕ, 0 < j → j ≤ i+2 → ¬ Q ∣ W j)
+    (hd : Q ∣ W (i+3)) : W (i+5) ≤ p*U := by
+  obtain ⟨b, hb, hbprev, debut⟩ := debut_shape i hQ hd newQ
+  have qAvoid := newQ (i+2) (by omega) le_rfl
+  have hNoP : ¬ p ∣ W (i+3) := by
+    intro h
+    exact (not_le_of_gt big)
+      ((Nat.le_of_dvd (W_pos (i := i+3) (by omega)) hd).trans (bound _ (by omega) (by omega) h))
+  have noBnext : ¬ b ∣ W (i+4) := by
+    intro h
+    exact hb.not_dvd_one ((W_lagTwo (i+1)).gcd_eq_one ▸ Nat.dvd_gcd h hbprev)
+  have retained : Q ∣ W (i+4) := by
+    obtain ⟨r, hr, hdNext, hdPrev⟩ := W_overlap (i+1)
+    change r ∣ W (i+3) at hdPrev
+    rw [debut] at hdPrev
+    rcases hr.dvd_mul.mp hdPrev with h | h
+    · exact (noBnext (prime_eq_of_dvd hr hb h ▸ hdNext)).elim
+    · exact prime_eq_of_dvd hr hQ h ▸ hdNext
+  have nextNoP : ¬ p ∣ W (i+4) := by
+    intro h
+    exact (not_le_of_gt big) ((Nat.le_of_dvd (W_pos (i := i+4) (by omega)) retained).trans
+      (bound _ (by omega) (by omega) h))
+  obtain ⟨v, hv⟩ := retained
+  have vne : v ≠ 1 := by
+    intro eq
+    have eqPrime : W (i+4) = Q := by simpa [eq] using hv
+    exact W_not_prime_power (i+1) (eqPrime.symm ▸ hQ.isPrimePow)
+  have vpos : 0 < v := by
+    by_contra! h
+    have vz : v = 0 := by omega
+    exact (W_pos (i := i+4) (by omega)).ne' (by simp [hv,vz])
+  have aCandidate {r : ℕ} (hr : r.Prime) (noA : ¬ r ∣ W (i+2)) (noH : ¬ r ∣ W (i+3)) :
+      v ≤ r := by
+    have unused (j : ℕ) (hj : 0 < j) (hle : j ≤ i+3) : W j ≠ Q*r := by
+      intro eq
+      by_cases early : j ≤ i+2
+      · exact newQ j hj early (eq ▸ dvd_mul_right Q r)
+      · have ej : j = i+3 := by omega
+        subst j
+        exact noH (eq ▸ dvd_mul_left r Q)
+    have le := W_prime_pair_bound (i+1) hQ hr hd qAvoid noH noA unused
+    have mulLe : Q*v ≤ Q*r := hv ▸ le
+    exact Nat.le_of_mul_le_mul_right (by simpa only [Nat.mul_comm] using mulLe) hQ.pos
+  have vLe : v ≤ U := by
+    by_cases pA : p ∣ W (i+2)
+    · have aLe := bound (i+2) (by omega) (by omega) pA
+      have aPos := W_pos (i := i+2) (by omega)
+      have aLarge : 2 < W (i+2) := by
+        by_contra! a
+        have bpLe := Nat.le_of_dvd aPos hbprev
+        have p_a := Nat.le_of_dvd aPos pA
+        have btwo := hb.two_le
+        have ptwo := hp.two_le
+        have eq : p = b := by omega
+        exact hNoP (eq ▸ show b ∣ W (i+3) by rw [debut]; exact dvd_mul_right _ _)
+      obtain ⟨r, hr, rA⟩ := Nat.exists_prime_and_dvd
+        (show W (i+2)-1 ≠ 1 by omega)
+      have rLe := Nat.le_of_dvd (by omega : 0 < W (i+2)-1) rA
+      have noA : ¬ r ∣ W (i+2) := by
+        intro ra
+        apply hr.not_dvd_one
+        simpa only [show W (i+2)-(W (i+2)-1) = 1 by omega] using Nat.dvd_sub ra rA
+      have noH : ¬ r ∣ W (i+3) := by
+        rw [debut]
+        intro rH
+        rcases hr.dvd_mul.mp rH with rb | rq
+        · exact noA (prime_eq_of_dvd hr hb rb ▸ hbprev)
+        · have eq := prime_eq_of_dvd hr hQ rq
+          omega
+      exact (aCandidate hr noA noH).trans (by omega)
+    · exact (aCandidate hp pA hNoP).trans pLe
+  obtain ⟨u, hu, uDiv⟩ := Nat.exists_prime_and_dvd vne
+  have uLe := (Nat.le_of_dvd vpos uDiv).trans vLe
+  have uNext : u ∣ W (i+4) := hv.symm ▸ dvd_trans uDiv (dvd_mul_left v Q)
+  have uNoH : ¬ u ∣ W (i+3) := by
+    rw [debut]
+    intro uH
+    rcases hu.dvd_mul.mp uH with ub | uq
+    · exact noBnext (prime_eq_of_dvd hu hb ub ▸ uNext)
+    · have eq := prime_eq_of_dvd hu hQ uq
+      omega
+  obtain ⟨e, ePos, beyond, eBound, _, _⟩ := EnotsWolleyExchange.rescale_above hp hu.pos uLe
+  have fresh (j : ℕ) (hj : 0 < j) (hle : j ≤ i+4) : W j ≠ u*p^e := by
+    intro eq
+    have pd : p ∣ u*p^e := dvd_trans (dvd_pow_self p ePos.ne') (dvd_mul_left _ _)
+    have old := bound j hj (by omega) (eq ▸ pd)
+    omega
+  exact (W_prime_power_bound (i+2) hu hp ePos uNext uNoH nextNoP hNoP fresh).trans eBound
+
+/-- At most one previously unseen prime divides a single noninitial term. -/
+theorem prime_debut_unique {q r i : ℕ} (hq : q.Prime) (hr : r.Prime)
+    (freshQ : ∀ j : ℕ, 0 < j → j ≤ i+2 → ¬ q ∣ W j)
+    (freshR : ∀ j : ℕ, 0 < j → j ≤ i+2 → ¬ r ∣ W j)
+    (dq : q ∣ W (i+3)) (dr : r ∣ W (i+3)) : r = q := by
+  obtain ⟨b, hb, hbprev, debut⟩ := debut_shape i hq dq freshQ
+  rw [debut] at dr
+  rcases hr.dvd_mul.mp dr with rb | rq
+  · exact (freshR (i+2) (by omega) le_rfl (prime_eq_of_dvd hr hb rb ▸ hbprev)).elim
+  · exact prime_eq_of_dvd hr hq rq
+
+/-- Every prime smaller than a debut prime already occurs in the prefix. -/
+theorem smaller_prime_seen_before_debut {q r i : ℕ} (hq : q.Prime) (hr : r.Prime)
+    (smaller : r < q) (freshQ : ∀ j : ℕ, 0 < j → j ≤ i+2 → ¬ q ∣ W j)
+    (qd : q ∣ W (i+3)) :
+    ∃ j : ℕ, 0 < j ∧ j ≤ i+2 ∧ r ∣ W j := by
+  by_contra absent
+  push Not at absent
+  obtain ⟨b, hb, bPrev, debut⟩ := debut_shape i hq qd freshQ
+  have bHere : b ∣ W (i+3) := by rw [debut]; exact dvd_mul_right _ _
+  have bNoBack : ¬ b ∣ W (i+1) :=
+    fun h => hb.not_dvd_one ((W_lagTwo i).gcd_eq_one ▸ Nat.dvd_gcd bHere h)
+  have fresh (j : ℕ) (hj : 0 < j) (hjle : j ≤ i+2) : W j ≠ b*r :=
+    fun eq => absent j hj hjle (eq ▸ dvd_mul_left r b)
+  have chosen := W_prime_pair_bound i hb hr bPrev bNoBack (absent _ (by omega) le_rfl)
+    (absent _ (by omega) (by omega)) fresh
+  rw [debut] at chosen
+  exact (not_lt_of_ge chosen) (Nat.mul_lt_mul_of_pos_left smaller hb.pos)
+
+private theorem appeared_prime_lt_unseen {q r N j : ℕ} (hq : q.Prime) (hr : r.Prime)
+    (absent : ∀ k : ℕ, 0 < k → k ≤ N → ¬ q ∣ W k)
+    (hj : 0 < j) (hjle : j ≤ N) (rDiv : r ∣ W j) : r < q := by
+  classical
+  by_contra! hqr
+  have neq : q ≠ r := fun eq => absent j hj hjle (eq.symm ▸ rDiv)
+  have lt : q < r := lt_of_le_of_ne hqr neq
+  have existsR : ∃ k : ℕ, 0 < k ∧ r ∣ W k := ⟨j, hj, rDiv⟩
+  let j₀ := Nat.find existsR
+  have spec : 0 < j₀ ∧ r ∣ W j₀ := Nat.find_spec existsR
+  have held : j₀ ≤ N := (Nat.find_min' existsR ⟨hj, rDiv⟩).trans hjle
+  by_cases early : j₀ ≤ 2
+  · have small : j₀ = 1 ∨ j₀ = 2 := by omega
+    rcases small with e | e
+    · exact hr.not_dvd_one (by simpa only [e, W_one] using spec.2)
+    · have rtwo := prime_eq_of_dvd hr Nat.prime_two (by simpa only [e, W_two] using spec.2)
+      have := hq.two_le
+      omega
+  let i := j₀-3
+  have ei : j₀ = i+3 := by dsimp [i]; omega
+  have fresh (k : ℕ) (hk : 0 < k) (hklt : k ≤ i+2) : ¬ r ∣ W k :=
+    fun hd => Nat.find_min existsR (show k < j₀ by omega) ⟨hk, hd⟩
+  obtain ⟨k, hk, hkLe, qDiv⟩ := smaller_prime_seen_before_debut hr hq lt fresh (ei ▸ spec.2)
+  exact absent k hk (by omega) qDiv
+
+/-- A prime absent from the prefix bounds every selected value by its square. -/
+theorem prefix_below_unseen_prime_square {q N j : ℕ} (hq : q.Prime)
+    (absent : ∀ k : ℕ, 0 < k → k ≤ N → ¬ q ∣ W k)
+    (hj : 0 < j) (hN : j ≤ N) : W j < q^2 := by
+  by_cases early : j ≤ 2
+  · have lower : 4 ≤ q*q := Nat.mul_le_mul hq.two_le hq.two_le
+    have small : j = 1 ∨ j = 2 := by omega
+    rcases small with rfl | rfl
+    · rw [W_one, pow_two]; omega
+    · rw [W_two, pow_two]; omega
+  let i := j-3
+  have ei : j = i+3 := by dsimp [i]; omega
+  obtain ⟨b, hb, bHere, bPrev⟩ := W_overlap i
+  have bSmall := appeared_prime_lt_unseen hq hb absent (by omega : 0 < i+2)
+    (by omega : i+2 ≤ N) bPrev
+  have bNoBack : ¬ b ∣ W (i+1) :=
+    fun h => hb.not_dvd_one ((W_lagTwo i).gcd_eq_one ▸ Nat.dvd_gcd bHere h)
+  have fresh (k : ℕ) (hk : 0 < k) (hkLe : k ≤ i+2) : W k ≠ b*q :=
+    fun eq => absent k hk (by omega) (eq ▸ dvd_mul_left q b)
+  have upper := W_prime_pair_bound i hb hq bPrev bNoBack (absent _ (by omega) (by omega))
+    (absent _ (by omega) (by omega)) fresh
+  rw [ei, pow_two]
+  exact upper.trans_lt (Nat.mul_lt_mul_of_pos_right bSmall hq.pos)
+
+private noncomputable def firstOccurrence (prime : ℕ) : ℕ := by
+  classical
+  exact if h : ∃ i : ℕ, 0 < i ∧ prime ∣ W i then Nat.find h else 0
+
+private theorem firstOccurrence_spec {r : ℕ}
+    (occurs : ∃ i : ℕ, 0 < i ∧ r ∣ W i) :
+    (0 < firstOccurrence r ∧ r ∣ W (firstOccurrence r)) ∧
+      ∀ i : ℕ, 0 < i → r ∣ W i → firstOccurrence r ≤ i := by
+  classical
+  simp only [firstOccurrence, dif_pos occurs]
+  exact ⟨Nat.find_spec occurs, fun _ hi hd => Nat.find_min' occurs ⟨hi, hd⟩⟩
+
+private theorem firstOccurrence_bounds {r U N : ℕ} (hr : r.Prime) (hU : 2 ≤ U)
+    (rLarge : U < r) (seen : ∃ j : ℕ, 0 < j ∧ j ≤ N ∧ r ∣ W j) :
+    3 ≤ firstOccurrence r ∧ firstOccurrence r ≤ N ∧ r ∣ W (firstOccurrence r) ∧
+      ∀ i : ℕ, 0 < i → i < firstOccurrence r → ¬ r ∣ W i := by
+  obtain ⟨j, hj, jle, rd⟩ := seen
+  obtain ⟨⟨positive, divides⟩, least⟩ := firstOccurrence_spec ⟨j, hj, rd⟩
+  have noninit : 3 ≤ firstOccurrence r := by
+    by_contra! early
+    have small : firstOccurrence r = 1 ∨ firstOccurrence r = 2 := by omega
+    rcases small with e | e
+    · exact hr.not_dvd_one (by simpa only [e, W_one] using divides)
+    · exact (not_le_of_gt rLarge)
+        ((Nat.le_of_dvd (by decide : 0 < 2) (by simpa only [e, W_two] using divides)).trans hU)
+  exact ⟨noninit, (least j hj rd).trans jle, divides,
+    fun i hi earlier hd => (not_le_of_gt earlier) (least i hi hd)⟩
+
+private theorem firstOccurrence_injective_large {r s U N : ℕ} (hr : r.Prime) (hs : s.Prime)
+    (hU : 2 ≤ U) (rLarge : U < r) (sLarge : U < s)
+    (rSeen : ∃ j : ℕ, 0 < j ∧ j ≤ N ∧ r ∣ W j)
+    (sSeen : ∃ j : ℕ, 0 < j ∧ j ≤ N ∧ s ∣ W j)
+    (eq : firstOccurrence r = firstOccurrence s) : r = s := by
+  obtain ⟨rLate, _, rDiv, rBefore⟩ := firstOccurrence_bounds hr hU rLarge rSeen
+  obtain ⟨_, _, sDiv, sBefore⟩ := firstOccurrence_bounds hs hU sLarge sSeen
+  let i := firstOccurrence r-3
+  have ei : firstOccurrence r = i+3 := by dsimp [i]; omega
+  exact (prime_debut_unique hr hs
+    (fun j hj hle => rBefore j hj (by omega))
+    (fun j hj hle => sBefore j hj (by omega))
+    (ei ▸ rDiv) ((eq.symm.trans ei) ▸ sDiv)).symm
+
+/-- Completed large debuts contribute at most p*U, with at most two unfinished debuts. -/
+theorem prime_frontier_count {p q U N : ℕ} (hp : p.Prime) (pLe : p ≤ U)
+    (bound : ∀ j : ℕ, 0 < j → j ≤ N → p ∣ W j → W j ≤ U)
+    (seenBelow : ∀ r : ℕ, r.Prime → r < q → ∃ j : ℕ, 0 < j ∧ j ≤ N ∧ r ∣ W j) :
+    (Nat.primesLE q).card ≤ (Nat.primesLE U).card + p*U + 3 := by
+  classical
+  have Ularge := hp.two_le.trans pLe
+  let completed := (Nat.primesLE q).filter fun r =>
+    U < r ∧ r < q ∧ firstOccurrence r+2 ≤ N
+  let unfinished := (Nat.primesLE q).filter fun r =>
+    U < r ∧ r < q ∧ N < firstOccurrence r+2
+  have completeCount : completed.card ≤ p*U := by
+    have h : completed.card ≤ (Finset.Icc 1 (p*U)).card := by
+      apply Finset.card_le_card_of_injOn (fun r : ℕ => W (firstOccurrence r+2))
+      · intro r hr
+        obtain ⟨base, more, below, close⟩ := Finset.mem_filter.mp hr
+        have rp := Nat.prime_of_mem_primesLE base
+        have rSeen := seenBelow r rp below
+        obtain ⟨late, _, div, before⟩ := firstOccurrence_bounds rp Ularge more rSeen
+        let i := firstOccurrence r - 3
+        have eq : firstOccurrence r = i+3 := by dsimp [i]; omega
+        have upper := bounded_after_large_debut hp rp pLe more (by omega) bound
+          (fun j hj hjle => before j hj (by omega)) (eq ▸ div)
+        apply Finset.mem_Icc.mpr
+        constructor
+        · exact W_pos (i := firstOccurrence r+2) (by omega)
+        · simpa only [show i+5 = firstOccurrence r+2 by omega] using upper
+      · intro r hr s hs hEqual
+        obtain ⟨rb, ru, rq, _⟩ := Finset.mem_filter.mp hr
+        obtain ⟨sb, su, sq, _⟩ := Finset.mem_filter.mp hs
+        have rp := Nat.prime_of_mem_primesLE rb
+        have sp := Nat.prime_of_mem_primesLE sb
+        have same : firstOccurrence r+2 = firstOccurrence s+2 :=
+          W_injOn (by dsimp; omega) (by dsimp; omega) hEqual
+        exact firstOccurrence_injective_large rp sp Ularge ru su (seenBelow r rp rq)
+          (seenBelow s sp sq) (by omega)
+    simpa using h
+  have unfinishedCount : unfinished.card ≤ 2 := by
+    have h : unfinished.card ≤ (Finset.range 2).card := by
+      apply Finset.card_le_card_of_injOn (fun r : ℕ => N-firstOccurrence r)
+      · intro r hr
+        obtain ⟨rb, ru, rq, hl⟩ := Finset.mem_filter.mp hr
+        change N-firstOccurrence r ∈ Finset.range 2
+        apply Finset.mem_range.mpr
+        omega
+      · intro r hr s hs heq
+        obtain ⟨rb, ru, rq, _⟩ := Finset.mem_filter.mp hr
+        obtain ⟨sb, su, sq, _⟩ := Finset.mem_filter.mp hs
+        have rp := Nat.prime_of_mem_primesLE rb
+        have sp := Nat.prime_of_mem_primesLE sb
+        have rSeen := seenBelow r rp rq
+        have sSeen := seenBelow s sp sq
+        have rIndex := (firstOccurrence_bounds rp Ularge ru rSeen).2.1
+        have sIndex := (firstOccurrence_bounds sp Ularge su sSeen).2.1
+        change N-firstOccurrence r = N-firstOccurrence s at heq
+        exact firstOccurrence_injective_large rp sp Ularge ru su rSeen sSeen (by omega)
+    simpa using h
+  have all : Nat.primesLE q ⊆ Nat.primesLE U ∪ (completed ∪ (unfinished ∪ {q})) := by
+    intro r hr
+    obtain ⟨rq, rp⟩ := Nat.mem_primesLE.mp hr
+    by_cases small : r ≤ U
+    · exact Finset.mem_union.mpr (Or.inl (Nat.mem_primesLE.mpr ⟨small, rp⟩))
+    apply Finset.mem_union.mpr
+    right
+    by_cases eq : r = q
+    · exact Finset.mem_union.mpr (Or.inr (Finset.mem_union.mpr
+        (Or.inr (Finset.mem_singleton.mpr eq))))
+    have lt := lt_of_le_of_ne rq eq
+    by_cases finished : firstOccurrence r+2 ≤ N
+    · exact Finset.mem_union.mpr (Or.inl (Finset.mem_filter.mpr
+        ⟨hr, Nat.lt_of_not_ge small, lt, finished⟩))
+    · exact Finset.mem_union.mpr (Or.inr (Finset.mem_union.mpr (Or.inl
+        (Finset.mem_filter.mpr ⟨hr, Nat.lt_of_not_ge small, lt, Nat.lt_of_not_ge finished⟩))))
+  have total := Finset.card_le_card all
+  have c1 := Finset.card_union_le (Nat.primesLE U) (completed ∪ (unfinished ∪ {q}))
+  have c2 := Finset.card_union_le completed (unfinished ∪ {q})
+  have c3 := Finset.card_union_le unfinished ({q} : Finset ℕ)
+  rw [Finset.card_singleton] at c3
+  omega
+
+/-- A bound on historical multiples of a fixed prime controls the whole prefix polynomially. -/
+theorem prefix_polynomial_in_multiple_bound {p U N : ℕ} (hp : p.Prime) (pLe : p ≤ U)
+    (bounded : ∀ j : ℕ, 0 < j → j ≤ N → p ∣ W j → W j ≤ U)
+    {j : ℕ} (hj : 0 < j) (hjle : j ≤ N) :
+    W j < (16*((p+1)*U+6)^2)^2 := by
+  classical
+  have unseenExists : ∃ q : ℕ, q.Prime ∧
+      ∀ i : ℕ, 0 < i → i ≤ N → ¬ q ∣ W i := by
+    obtain ⟨q, qLarge, qPrime⟩ := Nat.exists_infinite_primes ((wtab N).sum+1)
+    refine ⟨q, qPrime, ?_⟩
+    intro i hi hile hd
+    have mem : W i ∈ wtab N := table_mem_iff.mpr ⟨i, hi, hile, rfl⟩
+    have low := Nat.le_of_dvd (W_pos hi) hd
+    have up := List.le_sum_of_mem mem
+    omega
+  let q := Nat.find unseenExists
+  have spec : q.Prime ∧ ∀ i : ℕ, 0 < i → i ≤ N → ¬ q ∣ W i := Nat.find_spec unseenExists
+  have seenBelow (r : ℕ) (rp : r.Prime) (rlt : r < q) :
+      ∃ i : ℕ, 0 < i ∧ i ≤ N ∧ r ∣ W i := by
+    by_contra missed
+    push Not at missed
+    exact Nat.find_min unseenExists rlt ⟨rp, missed⟩
+  have count := prime_frontier_count hp pLe bounded seenBelow
+  have smallCount : (Nat.primesLE U).card ≤ U+1 := by
+    have subset : Nat.primesLE U ⊆ Finset.range (U+1) := by
+      intro r hr
+      exact Finset.mem_range.mpr (Nat.lt_succ_of_le (Nat.le_of_mem_primesLE hr))
+    simpa using Finset.card_le_card subset
+  have simpleCount : (Nat.primesLE q).card+2 ≤ (p+1)*U+6 := by
+    rw [Nat.add_mul, one_mul]
+    omega
+  have qBound : q ≤ 16*((p+1)*U+6)^2 :=
+    (EnotsWolleyExchange.prime_count_polynomial_bound q).trans
+      (Nat.mul_le_mul_left 16 (Nat.pow_le_pow_left simpleCount 2))
+  exact (prefix_below_unseen_prime_square spec.1 spec.2 hj hjle).trans_le
+    (Nat.pow_le_pow_left qBound 2)
+
+/-- At a proper record the full historical prefix is polynomially bounded by its height. -/
+theorem prefix_polynomial_at_proper_record {support : Finset ℕ}
+    {p q cutoff anchor N : ℕ}
+    (primes : ∀ r ∈ support, r.Prime)
+    (pMem : p ∈ support) (qMem : q ∈ support) (hne : q ≠ p)
+    (blocked : ∀ n, cutoff < n → ¬ SupportAllowed support n)
+    (anchorLate : cutoff+1 < anchor) (free : ¬ CoversAt support anchor)
+    (recordHigh : (wtab anchor).sum ≤ W N)
+    (record : ∀ i : ℕ, 0 < i → i < N → ProperAt support i → W i < W N)
+    {j : ℕ} (hj : 0 < j) (hjle : j ≤ N) :
+    W j < (16*((p+1)*(p*W N)+6)^2)^2 := by
+  have hp := primes p pMem
+  have Hpos := W_pos (i := N) (by omega)
+  have pLe : p ≤ p*W N := by simpa using Nat.mul_le_mul_left p Hpos
+  have Hle : W N ≤ p*W N := by simpa using Nat.mul_le_mul_right (W N) hp.pos
+  have historical (i : ℕ) (hi : 0 < i) (hile : i ≤ N) (pd : p ∣ W i) :
+      W i ≤ p*W N := by
+    by_cases early : i ≤ anchor
+    · have hm : W i ∈ wtab anchor := table_mem_iff.mpr ⟨i, hi, early, rfl⟩
+      exact (List.le_sum_of_mem hm).trans (recordHigh.trans Hle)
+    · by_cases full : support ⊆ (W i).primeFactors
+      · let k := i-3
+        have ek : i = k+3 := by dsimp [k]; omega
+        obtain ⟨w, wp, wle, wproper, wheight⟩ :=
+          full_value_bound_after_free (i := k) primes pMem qMem hne blocked anchorLate free
+            (by omega) (by rwa [← ek])
+        have wsmall := record w wp (by omega) wproper
+        rw [← ek] at wheight
+        exact wheight.le.trans (Nat.mul_le_mul_left p wsmall.le)
+      · by_cases eq : i = N
+        · simpa [eq] using Hle
+        · exact (record i hi (by omega) ⟨⟨p, pMem, pd⟩, full⟩).le.trans Hle
+  exact prefix_polynomial_in_multiple_bound hp pLe historical hj hjle
+
+
+open Classical in
+theorem proper_count_le_full_plus_anchor {support : Finset ℕ} {cutoff anchor : ℕ}
+    (primes : ∀ r ∈ support, r.Prime)
+    (blocked : ∀ i, cutoff < i → ¬ SupportAllowed support i)
+    (anchorLate : cutoff+1 < anchor) (free : ¬ CoversAt support anchor) (N : ℕ) :
+    ((Finset.Icc 1 N).filter (ProperAt support)).card ≤
+      ((Finset.Icc 1 N).filter fun j => support ⊆ (W j).primeFactors).card + anchor := by
+  let properTail := (Finset.Ioc anchor N).filter fun j =>
+    CoversAt support j ∧ ¬ support ⊆ (W j).primeFactors
+  let fullTail := (Finset.Icc anchor N).filter fun j => support ⊆ (W j).primeFactors
+  let full := (Finset.Icc 1 N).filter fun j => support ⊆ (W j).primeFactors
+  have all : (Finset.Icc 1 N).filter (ProperAt support) ⊆ Finset.Icc 1 anchor ∪ properTail := by
+    intro j hj
+    obtain ⟨h, proper⟩ := Finset.mem_filter.mp hj
+    obtain ⟨pos, upper⟩ := Finset.mem_Icc.mp h
+    by_cases early : j ≤ anchor
+    · exact Finset.mem_union.mpr (Or.inl (Finset.mem_Icc.mpr ⟨pos, early⟩))
+    · exact Finset.mem_union.mpr (Or.inr (Finset.mem_filter.mpr
+        ⟨Finset.mem_Ioc.mpr ⟨Nat.lt_of_not_ge early, upper⟩, proper⟩))
+  have subset : fullTail ⊆ full := by
+    intro j hj
+    obtain ⟨h, hf⟩ := Finset.mem_filter.mp hj
+    obtain ⟨lo, hi⟩ := Finset.mem_Icc.mp h
+    exact Finset.mem_filter.mpr ⟨Finset.mem_Icc.mpr ⟨by omega, hi⟩, hf⟩
+  have tailCount : properTail.card ≤ fullTail.card :=
+    count_proper_le_full_after_free primes blocked anchorLate free N
+  have fullCount := Finset.card_le_card subset
+  have a := Finset.card_le_card all
+  have b := Finset.card_union_le (Finset.Icc 1 anchor) properTail
+  rw [Nat.card_Icc, Nat.add_sub_cancel] at b
+  change _ ≤ full.card + anchor
+  omega
+
+open Classical in
+/-- Distinct admissible cofactors give distinct earlier proper indices. -/
+theorem count_coprime_cofactors_le_proper {support : Finset ℕ} {p q i : ℕ}
+    (primes : ∀ r ∈ support, r.Prime)
+    (pMem : p ∈ support) (qMem : q ∈ support) (hqp : q ≠ p)
+    (free : ¬ CoversAt support (i+1)) (full : support ⊆ (W (i+2)).primeFactors) :
+    ((Finset.range (W (i+3))).filter fun u =>
+      1 < u ∧ p*u < W (i+3) ∧
+        u.Coprime (support.prod id * W (i+1) * W (i+2))).card ≤
+      ((Finset.Icc 1 (i+2)).filter (ProperAt support)).card := by
+  let D := support.prod id * W (i+1) * W (i+2)
+  let cofactors := (Finset.range (W (i+3))).filter fun u =>
+    1 < u ∧ p*u < W (i+3) ∧ u.Coprime D
+  let earlier := (Finset.Icc 1 (i+2)).filter (ProperAt support)
+  change cofactors.card ≤ earlier.card
+  have occurs (u : ℕ) (hu : u ∈ cofactors) : ∃ j ∈ earlier, W j = p*u := by
+    obtain ⟨_, uLarge, less, cop⟩ := Finset.mem_filter.mp hu
+    have da : W (i+1) ∣ D :=
+      dvd_trans (dvd_mul_left _ _) (dvd_mul_right _ _)
+    have db : W (i+2) ∣ D := dvd_mul_left _ _
+    have avoids (r : ℕ) (hr : r ∈ support) : ¬ r ∣ u := by
+      intro du
+      have rad : r ∣ support.prod id := Finset.dvd_prod_of_mem id hr
+      have dd : r ∣ D := dvd_trans rad (dvd_trans (dvd_mul_right _ _) (dvd_mul_right _ _))
+      exact (primes r hr).not_dvd_one (cop.gcd_eq_one ▸ Nat.dvd_gcd du dd)
+    obtain ⟨j, hj, jle, proper, eq⟩ :=
+      smaller_proper_products_occur (primes p pMem) (primes q qMem) pMem qMem hqp
+        free full uLarge (Nat.Coprime.coprime_dvd_right da cop)
+        (Nat.Coprime.coprime_dvd_right db cop) avoids less
+    exact ⟨j, Finset.mem_filter.mpr ⟨Finset.mem_Icc.mpr ⟨hj, jle⟩, proper⟩, eq⟩
+  let f (u : ℕ) := if hu : u ∈ cofactors then Classical.choose (occurs u hu) else 0
+  have fGood (u : ℕ) (hu : u ∈ cofactors) : f u ∈ earlier ∧ W (f u) = p*u := by
+    simpa only [f, dif_pos hu] using Classical.choose_spec (occurs u hu)
+  apply Finset.card_le_card_of_injOn f
+  · exact fun u hu => (fGood u hu).1
+  · intro u hu v hv eq
+    have equal : p*u = p*v := by
+      rw [← (fGood u hu).2, ← (fGood v hv).2, eq]
+    exact Nat.eq_of_mul_eq_mul_left (primes p pMem).pos equal
+
+open Classical in
+/-- The admissible-cofactor count at a proper term is a lower bound for the full population up to an offset. -/
+theorem cofactor_count_le_full_plus_anchor_at_proper {support : Finset ℕ}
+    {p q cutoff anchor i : ℕ}
+    (primes : ∀ r ∈ support, r.Prime)
+    (pMem : p ∈ support) (qMem : q ∈ support) (hqp : q ≠ p)
+    (blocked : ∀ j, cutoff < j → ¬ SupportAllowed support j)
+    (anchorLate : cutoff+1 < anchor) (free : ¬ CoversAt support anchor)
+    (late : anchor < i+3) (proper : ProperAt support (i+3)) :
+    ((Finset.range (W (i+3))).filter fun u =>
+      1 < u ∧ p*u < W (i+3) ∧
+        u.Coprime (support.prod id * W (i+1) * W (i+2))).card ≤
+      ((Finset.Icc 1 (i+2)).filter fun j => support ⊆ (W j).primeFactors).card + anchor := by
+  obtain ⟨olderFree, previousFull⟩ :=
+    proper_neighborhood primes pMem blocked anchorLate free late proper
+  exact (count_coprime_cofactors_le_proper primes pMem qMem hqp olderFree previousFull).trans
+    (proper_count_le_full_plus_anchor primes blocked anchorLate free (i+2))
+
+open scoped BigOperators
+
+open Classical in
+/-- The Euler-product estimate gives a finite lower bound on the full population. -/
+theorem density_lower_bound_for_full_count {support : Finset ℕ}
+    {p q cutoff anchor i : ℕ}
+    (primes : ∀ r ∈ support, r.Prime)
+    (pMem : p ∈ support) (qMem : q ∈ support) (hqp : q ≠ p)
+    (blocked : ∀ j, cutoff < j → ¬ SupportAllowed support j)
+    (anchorLate : cutoff+1 < anchor) (free : ¬ CoversAt support anchor)
+    (late : anchor < i+3) (proper : ProperAt support (i+3)) :
+    let D := support.prod id * W (i+1) * W (i+2)
+    let L := (W (i+3)-1)/p
+    (L:ℝ)*(∏ r ∈ D.primeFactors, ((1:ℝ)-1/(r:ℝ))) ≤
+      (((Finset.Icc 1 (i+2)).filter fun j => support ⊆ (W j).primeFactors).card : ℝ)
+        + (anchor:ℝ) + 1 + (2:ℝ)^D.primeFactors.card := by
+  intro D L
+  have pPos := (primes p pMem).pos
+  have dPos : 0 < D := Nat.mul_pos
+    (Nat.mul_pos (Finset.prod_pos (fun r hr => (primes r hr).pos)) (W_pos (i := i+1) (by omega)))
+    (W_pos (i := i+2) (by omega))
+  let choices := (Finset.range (W (i+3))).filter fun u =>
+    1 < u ∧ p*u < W (i+3) ∧ u.Coprime D
+  let full := (Finset.Icc 1 (i+2)).filter fun j => support ⊆ (W j).primeFactors
+  let coprime := EnotsWolleyCofactors.avoids L D.primeFactors
+  have inject : coprime.card ≤ (insert 1 choices).card := by
+    apply Finset.card_le_card_of_injOn (fun a : Fin L => (a:ℕ)+1)
+    · intro a ha
+      change (a:ℕ)+1 ∈ insert 1 choices
+      by_cases zero : (a:ℕ) = 0
+      · simp [zero]
+      have cop := (EnotsWolleyCofactors.mem_avoids_primeFactors_iff dPos).mp ha
+      have prodLe : ((a:ℕ)+1)*p ≤ W (i+3)-1 :=
+        (Nat.le_div_iff_mul_le pPos).mp (Nat.succ_le_of_lt a.isLt)
+      rw [Nat.mul_comm] at prodLe
+      have window : p*((a:ℕ)+1) < W (i+3) := by
+        have := W_pos (i := i+3) (by omega)
+        omega
+      have uLe : (a:ℕ)+1 ≤ p*((a:ℕ)+1) := by
+        simpa using Nat.mul_le_mul_right ((a:ℕ)+1) pPos
+      exact Finset.mem_insert_of_mem (Finset.mem_filter.mpr
+        ⟨Finset.mem_range.mpr (uLe.trans_lt window), by omega, window, cop⟩)
+    · intro a _ b _ eq
+      apply Fin.ext
+      change (a:ℕ)+1 = (b:ℕ)+1 at eq
+      omega
+  have choicesBound : choices.card ≤ full.card + anchor :=
+    cofactor_count_le_full_plus_anchor_at_proper primes pMem qMem hqp blocked
+      anchorLate free late proper
+  have population : coprime.card ≤ full.card + anchor + 1 :=
+    inject.trans ((Finset.card_insert_le 1 choices).trans (Nat.add_le_add_right choicesBound 1))
+  have populationReal : (coprime.card : ℝ) ≤ (full.card:ℝ)+(anchor:ℝ)+1 := by
+    exact_mod_cast population
+  have approximation := EnotsWolleyCofactors.card_avoids_error_bound L
+    (support := D.primeFactors) (fun _ => Nat.prime_of_mem_primeFactors)
+  have lower := (abs_le.mp approximation).1
+  change -(2:ℝ)^D.primeFactors.card ≤
+    (coprime.card:ℝ) - (L:ℝ)*(∏ r ∈ D.primeFactors, ((1:ℝ)-1/(r:ℝ))) at lower
+  change _ ≤ (full.card:ℝ) + (anchor:ℝ) + 1 + (2:ℝ)^D.primeFactors.card
+  linarith
+
+
 end EnotsWolleyPrimeRuns
 
 #print axioms EnotsWolleyPrimeRuns.base_coverage_of_finite_entries
 #print axioms EnotsWolleyPrimeRuns.omitted_support_eventually_blocked
 #print axioms EnotsWolleyPrimeRuns.episode_start_is_full
 #print axioms EnotsWolleyPrimeRuns.count_proper_le_full_after_free
+
+
+#print axioms EnotsWolleyPrimeRuns.near_height_proper_replacement
+
+#print axioms EnotsWolleyPrimeRuns.full_value_bound_after_free
+#print axioms EnotsWolleyPrimeRuns.proper_values_unbounded_of_late_entries
+#print axioms EnotsWolleyPrimeRuns.proper_records_arbitrarily_late
+
+#print axioms EnotsWolleyPrimeRuns.proper_neighborhood
+#print axioms EnotsWolleyPrimeRuns.smaller_proper_products_occur
+
+#print axioms EnotsWolleyPrimeRuns.bounded_after_large_debut
+
+#print axioms EnotsWolleyPrimeRuns.prime_debut_unique
+#print axioms EnotsWolleyPrimeRuns.smaller_prime_seen_before_debut
+#print axioms EnotsWolleyPrimeRuns.prefix_below_unseen_prime_square
+
+#print axioms EnotsWolleyPrimeRuns.prime_frontier_count
+
+#print axioms EnotsWolleyPrimeRuns.prefix_polynomial_in_multiple_bound
+#print axioms EnotsWolleyPrimeRuns.prefix_polynomial_at_proper_record
+
+#print axioms EnotsWolleyPrimeRuns.cofactor_count_le_full_plus_anchor_at_proper
+
+#print axioms EnotsWolleyPrimeRuns.density_lower_bound_for_full_count

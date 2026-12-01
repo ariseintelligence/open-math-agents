@@ -15,8 +15,8 @@ def crossedDetect₁ (s : CrossedSide p r) : Prop := s.1.1 ≠ 0 ∨ s.2.2 ≠ 0
 def crossedDetect₂ (s : CrossedSide p r) : Prop := s.2.1 ≠ 0 ∨ s.1.2 ≠ 0
 
 def crossedMatchStep (x y : CrossedGrid p r) : Prop :=
-  (crossedDetect₁ x.2 ∧ signedShift (crossAxis₁,0) x y) ∨
-  (crossedDetect₂ x.2 ∧ signedShift (crossAxis₂,0) x y) ∨
+  (x.1.2.1 = 0 ∧ crossedDetect₁ x.2 ∧ signedShift (crossAxis₁,0) x y) ∨
+  (x.1.1.1 = 0 ∧ crossedDetect₂ x.2 ∧ signedShift (crossAxis₂,0) x y) ∨
   (crossedDetect₁ x.1 ∧ signedShift (0,crossAxis₁) x y) ∨
   (crossedDetect₂ x.1 ∧ signedShift (0,crossAxis₂) x y)
 
@@ -100,7 +100,8 @@ private def crossedSlots
 private theorem crossed_slot_cover (u : CrossedSide p r)
     (ok : CrossedSide p r → Prop) (slot : CrossedSide p r → CrossedSide p r)
     (hSign : ∀ s, slot s = u ∨ slot s = -u) (hNonzero : ∀ s, slot s ≠ 0)
-    (hMove : ∀ t s y, ok s → signedShift (u,0) (t,s) y → crossedMatchStep (t,s) y) :
+    (hMove : ∀ t s y, (t = 0 ∨ t = slot s) → ok s →
+      signedShift (u,0) (t,s) y → crossedMatchStep (t,s) y) :
     HasCover crossedMatchStep (crossedSlots ok slot) := by
   classical
   let f (x : CrossedGrid p r) := (if x.1 = 0 then slot x.2 else 0,x.2)
@@ -115,11 +116,11 @@ private theorem crossed_slot_cover (u : CrossedSide p r)
   · rintro ⟨t,s⟩ ⟨hs,ht⟩
     change t = 0 ∨ t = slot s at ht
     rcases ht with rfl | rfl
-    · apply hMove _ _ _ hs
+    · apply hMove _ _ _ (Or.inl rfl) hs
       rcases hSign s with h | h
       · exact Or.inl (by simp [f,h])
       · exact Or.inr (by simp [f,h])
-    · apply hMove _ _ _ hs
+    · apply hMove _ _ _ (Or.inr rfl) hs
       rcases hSign s with h | h
       · exact Or.inr (by simp [f,h])
       · exact Or.inl (by simp [f,h])
@@ -214,10 +215,16 @@ theorem cover_crossed_matchings {p r : ℕ}
     rcases hSign₁ s with h | h <;> simp [h,crossAxis₁,Prod.ext_iff]
   have hne₂ (s : CrossedSide p r) : e₂ s ≠ 0 := by
     rcases hSign₂ s with h | h <;> simp [h,crossAxis₂,Prod.ext_iff]
-  have hA : HasCover crossedMatchStep A :=
-    crossed_slot_cover _ _ _ hSign₁ hne₁ (fun _ _ _ hs hm => Or.inl ⟨hs,hm⟩)
-  have hB : HasCover crossedMatchStep B :=
-    crossed_slot_cover _ _ _ hSign₂ hne₂ (fun _ _ _ hs hm => Or.inr (Or.inl ⟨hs.2,hm⟩))
+  have hA : HasCover crossedMatchStep A := by
+    apply crossed_slot_cover _ _ _ hSign₁ hne₁
+    rintro t s y (rfl | rfl) hs hm
+    · exact Or.inl ⟨rfl,hs,hm⟩
+    · exact Or.inl ⟨rfl,hs,hm⟩
+  have hB : HasCover crossedMatchStep B := by
+    apply crossed_slot_cover _ _ _ hSign₂ hne₂
+    rintro t s y (rfl | rfl) hs hm
+    · exact Or.inr (Or.inl ⟨rfl,hs.2,hm⟩)
+    · exact Or.inr (Or.inl ⟨rfl,hs.2,hm⟩)
   have hR : HasCover crossedMatchStep R := by
     apply crossed_match_rows keep
     intro t ht

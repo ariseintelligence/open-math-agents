@@ -78,35 +78,22 @@ private theorem proj_axis_zero {K : Type*} [AddCommGroup K] (v : K) (S : AddSubg
   rw [axisHom_integer,map_zsmul,map_intCast,ZMod.intCast_zmod_eq_zero_iff_dvd,hd,
     addOrderOf_dvd_iff_zsmul_eq_zero]
 
-/-- The slot criterion on an odd cyclic orbit is periodic even if the
-orbit meets an arbitrary subgroup. -/
-theorem cover_diagonal_subgroup_slots {a : ℕ} {K : Type*} [AddCommGroup K] [Finite K]
-    (ha : 2 < a) (haOdd : a % 2 = 1) (v : K) (S : AddSubgroup K)
-    (cop : a.Coprime (addOrderOf v)) (ho : addOrderOf v % 2 = 1) (t : ZMod a) :
-    HasCover (signedShift ((1 : ZMod a),v))
-      {x : ZMod a × K | ¬ (x.2 ∈ S ∧ x.1 ≠ 0 ∧
-        t = slotSide (addOrderOf (QuotientAddGroup.mk' S v)) x.1)} := by
+theorem quotient_axis_order_dvd {K : Type*} [AddCommGroup K] (v : K) (S : AddSubgroup K) :
+    addOrderOf (QuotientAddGroup.mk' S v) ∣ addOrderOf v :=
+  addOrderOf_dvd_of_nsmul_eq_zero (by rw [← map_nsmul,addOrderOf_nsmul_eq_zero,map_zero])
+
+/-- A cyclic orbit that meets a subgroup can be tested on the quotient
+order of its shift. The first-coordinate hole set can be arbitrary. -/
+theorem cover_diagonal_subgroup_complement {a : ℕ} {K : Type*} [AddCommGroup K] [Finite K]
+    (v : K) (S : AddSubgroup K) (D : Set (ZMod a))
+    (hCover : HasCover (@diagonalStep a (addOrderOf (QuotientAddGroup.mk' S v)))
+      {z | ¬ (z.2 = 0 ∧ z.1 ∈ D)}) :
+    HasCover (signedShift ((1 : ZMod a),v)) {x : ZMod a × K | ¬ (x.2 ∈ S ∧ x.1 ∈ D)} := by
   classical
   let p := QuotientAddGroup.mk' S
   let e := addOrderOf v
   let d := addOrderOf (p v)
-  have hepos : 0 < e := addOrderOf_pos v
-  have hdpos : 0 < d := addOrderOf_pos (p v)
-  have hdle : d ∣ e := addOrderOf_dvd_of_nsmul_eq_zero
-    (by rw [← map_nsmul,addOrderOf_nsmul_eq_zero,map_zero])
-  have hcop : a.Coprime d := Nat.Coprime.of_dvd_right hdle cop
-  have hdodd : d % 2 = 1 := by
-    obtain ⟨k,hk⟩ := hdle
-    change e % 2 = 1 at ho
-    by_contra h
-    have hd0 : d % 2 = 0 := by omega
-    rw [hk,Nat.mul_mod,hd0,zero_mul,Nat.zero_mod] at ho
-    contradiction
-  let : NeZero d := ⟨hdpos.ne'⟩
-  let : NeZero (a*d) := ⟨mul_ne_zero (by omega) hdpos.ne'⟩
-  have : Nontrivial (ZMod a) := ZMod.nontrivial_iff.mpr (by omega)
-  have bNotZero : (d : ZMod a) ≠ 0 :=
-    ((ZMod.isUnit_iff_coprime d a).mpr hcop.symm).ne_zero
+  have hdle : d ∣ e := quotient_axis_order_dvd v S
   let φ := axisHom v (addOrderOf_nsmul_eq_zero v)
   have hφ : Function.Injective φ := axisHom_inj_order v
   let J := K ⧸ AddSubgroup.zmultiples v
@@ -142,9 +129,9 @@ theorem cover_diagonal_subgroup_slots {a : ℕ} {K : Type*} [AddCommGroup K] [Fi
   have lift_idx (j : J) (x : ZMod a × ZMod e) : π (lift j x).2 = j := by
     change π (rep j + φ x.2) = j
     rw [map_add,rep_spec,pi_zero _ (φ_mem _),add_zero]
-  let D (j : J) : Set (ZMod a × ZMod e) :=
-    {x | ¬ ((lift j x).2 ∈ S ∧ x.1 ≠ 0 ∧ t = slotSide d x.1)}
-  have locals (j : J) : HasCover diagonalStep (D j) := by
+  let W (j : J) : Set (ZMod a × ZMod e) :=
+    {x | ¬ ((lift j x).2 ∈ S ∧ x.1 ∈ D)}
+  have locals (j : J) : HasCover diagonalStep (W j) := by
     by_cases hh : meets j
     · have mem (x : ZMod a × ZMod e) :
           (lift j x).2 ∈ S ↔ ZMod.castHom hdle (ZMod d) x.2 = 0 := by
@@ -152,23 +139,22 @@ theorem cover_diagonal_subgroup_slots {a : ℕ} {K : Type*} [AddCommGroup K] [Fi
         change p (rep j + φ x.2) = 0 ↔ _
         rw [map_add,(p_zero _).mpr (rep_mem j hh),zero_add]
         exact proj_axis_zero v S e d rfl hdle _ x.2
-      have hSets : D j =
+      have hSets : W j =
           {x | (x.1,ZMod.castHom hdle (ZMod d) x.2) ∈
-            ({z : ZMod a × ZMod d | ¬ ((0 : ZMod d) = 0 ∧ z.2 = 0 ∧ z.1 ≠ 0 ∧
-              t = slotSide d z.1)} : Set (ZMod a × ZMod d))} := by
+            ({z : ZMod a × ZMod d | ¬ (z.2 = 0 ∧ z.1 ∈ D)} : Set (ZMod a × ZMod d))} := by
         ext x
-        simp only [D,Set.mem_ofPred_eq,mem,true_and]
+        simp only [W,Set.mem_ofPred_eq,mem]
       rw [hSets]
       apply cover_diagonal_preimage
-      exact crt_row_cover hcop ha hdpos haOdd hdodd bNotZero t 0
-    · have hSets : D j = Set.univ := by
+      exact hCover
+    · have hSets : W j = Set.univ := by
         ext x
-        simp only [D,Set.mem_ofPred_eq,Set.mem_univ,iff_true]
-        rintro ⟨hz,_,_⟩
+        simp only [W,Set.mem_ofPred_eq,Set.mem_univ,iff_true]
+        rintro ⟨hz,_⟩
         exact hh ⟨(lift j x).2,hz,lift_idx j x⟩
       rw [hSets]
       exact diagonal_full_cover
-  let A (j : J) := lift j '' D j
+  let A (j : J) := lift j '' W j
   have images (j : J) : HasCover (signedShift ((1 : ZMod a),v)) (A j) := by
     apply (locals j).image (lift j)
     · intro x y h
@@ -189,7 +175,7 @@ theorem cover_diagonal_subgroup_slots {a : ℕ} {K : Type*} [AddCommGroup K] [Fi
     have eqp := congrArg (fun z : ZMod a × K => π z.2) hh
     rw [lift_idx,lift_idx] at eqp
     exact he eqp.symm
-  have all : (⋃ j, A j) = {x : ZMod a × K | ¬ (x.2 ∈ S ∧ x.1 ≠ 0 ∧ t = slotSide d x.1)} := by
+  have all : (⋃ j, A j) = {x : ZMod a × K | ¬ (x.2 ∈ S ∧ x.1 ∈ D)} := by
     ext x
     constructor
     · intro hx
@@ -205,11 +191,81 @@ theorem cover_diagonal_subgroup_slots {a : ℕ} {K : Type*} [AddCommGroup K] [Fi
         · change rep j + φ k = x.2
           rwa [hk]
       refine Set.mem_iUnion.mpr ⟨j,(x.1,k),?_,hEq⟩
-      change ¬ ((lift j (x.1,k)).2 ∈ S ∧ (x.1,k).1 ≠ 0 ∧ t = slotSide d (x.1,k).1)
+      change ¬ ((lift j (x.1,k)).2 ∈ S ∧ (x.1,k).1 ∈ D)
       rw [hEq]
       exact hx
   rw [← all]
   exact HasCover.iUnion_of_disjoint images disj
+
+private theorem quotient_axis_order_odd {K : Type*} [AddCommGroup K]
+    (v : K) (S : AddSubgroup K) (ho : addOrderOf v % 2 = 1) :
+    addOrderOf (QuotientAddGroup.mk' S v) % 2 = 1 := by
+  let d := addOrderOf (QuotientAddGroup.mk' S v)
+  obtain ⟨k,hk⟩ := quotient_axis_order_dvd v S
+  by_contra h
+  change d % 2 ≠ 1 at h
+  have hd0 : d % 2 = 0 := by omega
+  rw [hk,Nat.mul_mod,show addOrderOf (QuotientAddGroup.mk' S v) % 2 = 0 from hd0,
+    zero_mul,Nat.zero_mod] at ho
+  contradiction
+
+/-- The slot criterion is periodic on each odd cyclic orbit. -/
+theorem cover_diagonal_subgroup_slots {a : ℕ} {K : Type*} [AddCommGroup K] [Finite K]
+    (ha : 2 < a) (haOdd : a % 2 = 1) (v : K) (S : AddSubgroup K)
+    (cop : a.Coprime (addOrderOf v)) (ho : addOrderOf v % 2 = 1) (t : ZMod a) :
+    HasCover (signedShift ((1 : ZMod a),v))
+      {x : ZMod a × K | ¬ (x.2 ∈ S ∧ x.1 ≠ 0 ∧
+        t = slotSide (addOrderOf (QuotientAddGroup.mk' S v)) x.1)} := by
+  let d := addOrderOf (QuotientAddGroup.mk' S v)
+  have hdpos : 0 < d := addOrderOf_pos _
+  have hcop : a.Coprime d := cop.of_dvd_right (quotient_axis_order_dvd v S)
+  let : NeZero d := ⟨hdpos.ne'⟩
+  let : NeZero (a*d) := ⟨mul_ne_zero (by omega) hdpos.ne'⟩
+  let : Nontrivial (ZMod a) := ZMod.nontrivial_iff.mpr (by omega)
+  have bNotZero : (d : ZMod a) ≠ 0 :=
+    ((ZMod.isUnit_iff_coprime d a).mpr hcop.symm).ne_zero
+  apply cover_diagonal_subgroup_complement v S {x | x ≠ 0 ∧ t = slotSide d x}
+  change HasCover (@diagonalStep a d) {z | ¬ (z.2 = 0 ∧ z.1 ≠ 0 ∧ t = slotSide d z.1)}
+  simpa only [true_and] using
+    crt_row_cover hcop ha hdpos haOdd (quotient_axis_order_odd v S ho) bNotZero t (0 : ZMod d)
+
+/-- A single first-coordinate hole per quotient orbit always leaves
+an even path, with no need to split holes between two rows. -/
+theorem cover_diagonal_subgroup_one_slot {a : ℕ} {K : Type*} [AddCommGroup K] [Finite K]
+    (ha : 2 < a) (haOdd : a % 2 = 1) (v : K) (S : AddSubgroup K)
+    (cop : a.Coprime (addOrderOf v)) (ho : addOrderOf v % 2 = 1) :
+    HasCover (signedShift ((1 : ZMod a),v)) {x : ZMod a × K | ¬ (x.2 ∈ S ∧ x.1 = 0)} := by
+  let d := addOrderOf (QuotientAddGroup.mk' S v)
+  have hcop : a.Coprime d := cop.of_dvd_right (quotient_axis_order_dvd v S)
+  have hdOdd : d % 2 = 1 := quotient_axis_order_odd v S ho
+  let : NeZero (a*d) := ⟨mul_ne_zero (by omega) (addOrderOf_pos _).ne'⟩
+  apply cover_diagonal_subgroup_complement v S {x | x = 0}
+  let hole : ZMod a × ZMod d := ((d : ZMod a),0)
+  let f (x : ZMod a × ZMod d) := x - hole
+  have hSet : f '' {x : ZMod a × ZMod d | x ≠ hole} =
+      {z : ZMod a × ZMod d | ¬ (z.2 = 0 ∧ z.1 = 0)} := by
+    ext z
+    constructor
+    · rintro ⟨x,hx,rfl⟩ ⟨he₂,he₁⟩
+      exact hx (sub_eq_zero.mp (Prod.ext he₁ he₂ : f x = 0))
+    · intro hz
+      refine ⟨z + hole,?_,add_sub_cancel_right _ _⟩
+      intro h
+      have he : z = 0 := add_right_cancel (h.trans (zero_add hole).symm)
+      exact hz ⟨congrArg Prod.snd he,congrArg Prod.fst he⟩
+  change HasCover (@diagonalStep a d) {z | ¬ (z.2 = 0 ∧ z.1 = 0)}
+  rw [← hSet]
+  apply (crt_single_slot_cover hcop haOdd hdOdd).image f
+  · intro x y h
+    exact sub_left_inj.mp h
+  · intro x y h
+    rcases h with rfl | rfl
+    · left
+      dsimp only [f]
+      abel
+    · right
+      dsimp only [f]
+      abel
 
 end NonorthogonalSums
 

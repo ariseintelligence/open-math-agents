@@ -4,7 +4,7 @@ namespace NonorthogonalSums
 
 variable {G K : Type*} [AddCommGroup G] [AddCommGroup K]
 
-private theorem image_adjoinSigned_of_map_neg (f : G → K) (u : G) (T : Set G)
+theorem image_adjoinSigned_of_map_neg (f : G → K) (u : G) (T : Set G)
     (hu : f (-u) = -f u) :
     f '' adjoinSigned u T = adjoinSigned (f u) (f '' T) := by
   ext q

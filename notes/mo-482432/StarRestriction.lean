@@ -53,7 +53,7 @@ theorem cover_extend_by_translation (f : V →+ G) (hf : Function.Injective f)
 be treated as a pure first-factor direction after restriction and quotient.
 The map on the remaining directions preserves their first components
 and commutes with taking their negatives. -/
-theorem cover_product_from_pure_models [Finite K] {p r : ℕ}
+theorem cover_product_from_pure_models_preserving [Finite K] {p r : ℕ}
     (hK : ∀ x : K, r • x = 0) (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
     (hAltD : ∀ x, D x x = 0) (u : G × K) (T : Set (G × K))
     (hOrth : ∀ q ∈ T, D u.2 q.2 = 0)
@@ -61,6 +61,8 @@ theorem cover_product_from_pure_models [Finite K] {p r : ℕ}
       (∀ x : K', r • x = 0) → ∀ (D' : Pairing K' (ZMod r)), (∀ x, D' x x = 0) →
       ∀ f : G × K → G × K', (∀ q ∈ T, (f q).1 = q.1) →
       (∀ q ∈ T, f (-q) = -(f q)) →
+      (∀ q ∈ T, ∀ w ∈ T, D' (f q).2 (f w).2 = D q.2 w.2) →
+      (∀ q ∈ T, q.2 = 0 → (f q).2 = 0) →
       HasCover (directionStep (productPairing B D') (adjoinSigned (u.1,0) (f '' T)))
         (active (productPairing B D') (adjoinSigned (u.1,0) (f '' T)))) :
     HasCover (directionStep (productPairing B D) (adjoinSigned u T))
@@ -137,6 +139,14 @@ theorem cover_product_from_pure_models [Finite K] {p r : ℕ}
       -π (q.1,⟨q.2,hh⟩)
     rw [dif_pos hn]
     exact map_neg π (q.1,⟨q.2,hh⟩)
+  have hFPair (q : G × K) (hq : q ∈ T) (w : G × K) (hw : w ∈ T) :
+      D'' (f q).2 (f w).2 = D q.2 w.2 := by
+    rw [hF q hq,hF w hw]
+    rfl
+  have hFZero (q : G × K) (hq : q ∈ T) (hz : q.2 = 0) : (f q).2 = 0 := by
+    rw [hF q hq]
+    change ρ (⟨q.2,hRev q hq⟩ : L) = 0
+    rw [show (⟨q.2,hRev q hq⟩ : L) = 0 from Subtype.ext hz,map_zero]
   have hImg : S' = f '' T := by
     ext y
     constructor
@@ -151,7 +161,23 @@ theorem cover_product_from_pure_models [Finite K] {p r : ℕ}
     change r • ρ y = 0
     rw [← map_nsmul,show r • y = 0 from Subtype.ext (hK y.1),map_zero]
   rw [hImg]
-  exact hSolve K' hK' D'' (radicalPairing_alt D' Dalt) f hFst hFNeg
+  exact hSolve K' hK' D'' (radicalPairing_alt D' Dalt) f hFst hFNeg hFPair hFZero
+
+theorem cover_product_from_pure_models [Finite K] {p r : ℕ}
+    (hK : ∀ x : K, r • x = 0) (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
+    (hAltD : ∀ x, D x x = 0) (u : G × K) (T : Set (G × K))
+    (hOrth : ∀ q ∈ T, D u.2 q.2 = 0)
+    (hSolve : ∀ (K' : Type v) [AddCommGroup K'] [Finite K'],
+      (∀ x : K', r • x = 0) → ∀ (D' : Pairing K' (ZMod r)), (∀ x, D' x x = 0) →
+      ∀ f : G × K → G × K', (∀ q ∈ T, (f q).1 = q.1) →
+      (∀ q ∈ T, f (-q) = -(f q)) →
+      HasCover (directionStep (productPairing B D') (adjoinSigned (u.1,0) (f '' T)))
+        (active (productPairing B D') (adjoinSigned (u.1,0) (f '' T)))) :
+    HasCover (directionStep (productPairing B D) (adjoinSigned u T))
+      (active (productPairing B D) (adjoinSigned u T)) := by
+  apply cover_product_from_pure_models_preserving hK B D hAltD u T hOrth
+  intro K' _ _ hAnn E hAlt f hFst hNeg _ _
+  exact hSolve K' hAnn E hAlt f hFst hNeg
 
 theorem cover_product_star [Finite G] [Finite K] {p r : ℕ}
     (hp : p.Prime) (hr : r.Prime) (hpOdd : p % 2 = 1) (hrOdd : r % 2 = 1) (cop : p.Coprime r)
@@ -178,4 +204,5 @@ theorem cover_product_star [Finite G] [Finite K] {p r : ℕ}
 end NonorthogonalSums
 
 #print axioms NonorthogonalSums.cover_product_from_pure_models
+#print axioms NonorthogonalSums.cover_product_from_pure_models_preserving
 #print axioms NonorthogonalSums.cover_product_star

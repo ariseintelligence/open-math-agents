@@ -21,7 +21,7 @@ private theorem insert_large_factor {Y r : ℕ} {small rest : Finset ℕ}
     · exact ⟨Or.inr rfl, hLarge⟩
     · exact ⟨Or.inl (Or.inr hp), hY⟩
 
-private theorem two_target_primes_bound {support : Finset ℕ} {c t s : ℕ}
+theorem two_target_primes_bound {support : Finset ℕ} {c t s : ℕ}
     (cPos : 0 < c) (cSupport : c.primeFactors = support)
     (tPrime : t.Prime) (sPrime : s.Prime) (ht : t ∈ support) (hs : s ∈ support) (hne : t ≠ s) :
     2*t ≤ c := by

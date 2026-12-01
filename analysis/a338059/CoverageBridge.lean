@@ -146,7 +146,7 @@ private theorem W_fresh (n : ℕ) : W (n+1) ∉ wtab n := by
   · simp [W_two, wtab]
   · exact W_not_mem_table n
 
-private theorem W_injOn : Set.InjOn W {i : ℕ | 0 < i} := by
+theorem W_injOn : Set.InjOn W {i : ℕ | 0 < i} := by
   have unequal {i j : ℕ} (hi : 0 < i) (hij : i < j) : W i ≠ W j := by
     obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (show j ≠ 0 by omega)
     intro he
@@ -243,7 +243,7 @@ private theorem debut_shape (n : ℕ) {q : ℕ} (hq : q.Prime) (hqd : q ∣ W (n
   exact ⟨b, hb, hbprev, le_antisymm le (Nat.le_of_dvd (W_properties n).2.2.1 d)⟩
 
 
-private theorem W_pos {i : ℕ} (hi : 0 < i) : 0 < W i := by
+theorem W_pos {i : ℕ} (hi : 0 < i) : 0 < W i := by
   obtain ⟨n, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hi.ne'
   exact (W_properties n).1
 
@@ -703,6 +703,26 @@ theorem near_height_proper_replacement {support : Finset ℕ} {p q i : ℕ}
   · simpa only [eq] using above
   · simpa only [eq] using belowNext
 
+/-- A late full term has either a free predecessor or a full predecessor. -/
+theorem full_predecessor_free_or_full {support : Finset ℕ} {p cutoff anchor i : ℕ}
+    (primes : ∀ r ∈ support, r.Prime) (pMem : p ∈ support)
+    (blocked : ∀ n, cutoff < n → ¬ SupportAllowed support n)
+    (anchorLate : cutoff+1 < anchor) (free : ¬ CoversAt support anchor)
+    (prevLate : anchor ≤ i+2) (full : support ⊆ (W (i+3)).primeFactors) :
+    (¬ CoversAt support (i+2)) ∨ support ⊆ (W (i+2)).primeFactors := by
+  by_cases hc : CoversAt support (i+2)
+  · right
+    by_contra notFull
+    have later : anchor < i+2 := by
+      by_contra! h
+      have eq : i+2 = anchor := by omega
+      exact free (eq ▸ hc)
+    have earlier := proper_follows_full primes blocked anchorLate free (i+2) later hc notFull
+    rw [show i+2-1 = i+1 by omega] at earlier
+    have notCovered := full_excludes_two_later (show 0 < i+1 by omega) primes earlier
+    exact notCovered ⟨p, pMem, Nat.dvd_of_mem_primeFactors (full pMem)⟩
+  · exact Or.inl hc
+
 /-- Every late full term has a prior proper term within the same multiplicative bound. -/
 theorem full_value_bound_after_free {support : Finset ℕ} {p q cutoff anchor i : ℕ}
     (primes : ∀ r ∈ support, r.Prime)
@@ -711,19 +731,7 @@ theorem full_value_bound_after_free {support : Finset ℕ} {p q cutoff anchor i 
     (anchorLate : cutoff+1 < anchor) (free : ¬ CoversAt support anchor)
     (prevLate : anchor ≤ i+2) (full : support ⊆ (W (i+3)).primeFactors) :
     ∃ j : ℕ, 0 < j ∧ j ≤ i+2 ∧ ProperAt support j ∧ W (i+3) < p*W j := by
-  have prev : (¬ CoversAt support (i+2)) ∨ support ⊆ (W (i+2)).primeFactors := by
-    by_cases hc : CoversAt support (i+2)
-    · right
-      by_contra notFull
-      have later : anchor < i+2 := by
-        by_contra! h
-        have eq : i+2 = anchor := by omega
-        exact free (eq ▸ hc)
-      have earlier := proper_follows_full primes blocked anchorLate free (i+2) later hc notFull
-      rw [show i+2-1 = i+1 by omega] at earlier
-      have notCovered := full_excludes_two_later (show 0 < i+1 by omega) primes earlier
-      exact notCovered ⟨p, pMem, Nat.dvd_of_mem_primeFactors (full pMem)⟩
-    · exact Or.inl hc
+  have prev := full_predecessor_free_or_full primes pMem blocked anchorLate free prevLate full
   obtain ⟨j, jpos, jle, proper, bound, _⟩ :=
     near_height_proper_replacement (primes p pMem) (primes q qMem) pMem qMem hne full prev
   exact ⟨j, jpos, jle, proper, bound⟩

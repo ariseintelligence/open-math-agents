@@ -2,7 +2,7 @@ import CoupledPlaneTools
 
 namespace NonorthogonalSums
 
-private theorem cover_unit_cycle {p : ℕ} : HasCover (unitCycleStep (n := p)) Set.univ :=
+theorem cover_unit_cycle {p : ℕ} : HasCover (unitCycleStep (n := p)) Set.univ :=
   ⟨fun x => x+1,fun _ _ => Set.mem_univ _,fun _ _ _ _ h => add_right_cancel h,fun _ _ => Or.inl rfl⟩
 
 set_option maxHeartbeats 1300000 in

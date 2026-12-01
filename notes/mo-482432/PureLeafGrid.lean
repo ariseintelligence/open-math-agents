@@ -7,7 +7,7 @@ set_option maxHeartbeats 3000000 in
 /-- A pure horizontal direction and its only transverse neighbor can be
 removed together. All other directions stay on the middle row, where
 their tests factor through the spectator group. -/
-theorem cover_pure_leaf_grid {p : ℕ} [NeZero p] (pOdd : p % 2 = 1) (pLarge : 2 < p)
+theorem cover_pure_leaf_grid_avoiding {p : ℕ} [NeZero p] (pOdd : p % 2 = 1) (pLarge : 2 < p)
     {H C : Type*} [AddCommGroup H] [AddCommGroup C]
     (B : Pairing (Grid p × H) C) (alt : ∀ x,B x x = 0)
     (D : Pairing H C) (k : H) (T : Set (Grid p × H))
@@ -18,9 +18,12 @@ theorem cover_pure_leaf_grid {p : ℕ} [NeZero p] (pOdd : p % 2 = 1) (pLarge : 2
     (testU : ∀ x y h,y ≠ 0 → B ((x,y),h) ((1,0),0) ≠ 0)
     (testV : ∀ h,(∀ x,B ((x,0),h) ((0,1),k) ≠ 0) ∨
       ∃ a,∀ x,B ((x,0),h) ((0,1),k) = 0 ↔ x = a)
-    (tailCover : HasCover (directionStep D (Prod.snd '' T)) (active D (Prod.snd '' T))) :
+    (tailCover : HasCover (directionStep D (Prod.snd '' T)) (active D (Prod.snd '' T)))
+    (holes : Set (Grid p × H))
+    (holeRows : ∀ x ∈ holes,x.1.2 ≠ 0 ∧ x.1.2 ≠ -1 ∧ x.1.2 ≠ 1)
+    (oneHole : ∀ x ∈ holes,∀ y ∈ holes,x.1.2 = y.1.2 → x.2 = y.2 → x = y) :
     HasCover (directionStep B (adjoinSigned ((1,0),0) (adjoinSigned ((0,1),k) T)))
-      (active B (adjoinSigned ((1,0),0) (adjoinSigned ((0,1),k) T))) := by
+      (active B (adjoinSigned ((1,0),0) (adjoinSigned ((0,1),k) T)) \ holes) := by
   classical
   let : Nontrivial (ZMod p) := ZMod.nontrivial_iff.mpr (by omega)
   let U : Grid p × H := ((1,0),0)
@@ -133,12 +136,44 @@ theorem cover_pure_leaf_grid {p : ℕ} [NeZero p] (pOdd : p % 2 = 1) (pLarge : 2
         (congrArg (fun y => B y (move x.2)) hX).trans (tailTest _ _ _ he.1)
       exact ⟨move x.2,hTail _ he.1,fun hz => he.2.1 (hTest.symm.trans hz),rfl⟩
   let Z : Set (Grid p × H) := {x | x.1.2 ≠ 0 ∧ x.1.2 ≠ -1 ∧ x.1.2 ≠ 1}
-  have hZ : HasCover R Z := by
-    refine ⟨fun x => x+U,?_,fun _ _ _ _ h => add_right_cancel h,?_⟩
-    · intro x hx
-      simpa only [Z,Set.mem_ofPred_eq,U,Prod.fst_add,Prod.snd_add,add_zero] using hx
-    · intro x hx
-      exact ⟨U,hU,testU x.1.1 x.1.2 x.2 hx.1,rfl⟩
+  have hZ : HasCover R (Z \ holes) := by
+    let J := {w : ZMod p × H // w.1 ≠ 0 ∧ w.1 ≠ -1 ∧ w.1 ≠ 1}
+    let row (w : J) : Set (Grid p × H) :=
+      point w.1.1 w.1.2 '' {x | point w.1.1 w.1.2 x ∉ holes}
+    have hSet : (⋃ w,row w) = Z \ holes := by
+      ext x
+      constructor
+      · intro hx
+        obtain ⟨w,a,ha,rfl⟩ := Set.mem_iUnion.mp hx
+        exact ⟨w.2,ha⟩
+      · rintro ⟨hx,ha⟩
+        exact Set.mem_iUnion.mpr ⟨⟨(x.1.2,x.2),hx⟩,x.1.1,ha,rfl⟩
+    rw [← hSet]
+    apply HasCover.iUnion_of_disjoint (S := row)
+    · intro w
+      let f := point w.1.1 w.1.2
+      by_cases h : ∃ a,f a ∈ holes
+      · obtain ⟨a,ha⟩ := h
+        have hOnly : {x | f x ∉ holes} = {x | x ≠ a} := by
+          ext x
+          constructor
+          · intro hx he
+            exact hx (he.symm ▸ ha)
+          · intro hx hh
+            exact hx (hInj _ _ (oneHole _ hh _ ha rfl rfl))
+        change HasCover R (f '' {x | f x ∉ holes})
+        rw [hOnly]
+        exact (unit_cycle_single_hole pOdd a).image f (hInj _ _) (hStep _ _ w.2.1)
+      · have hAll : {x | f x ∉ holes} = Set.univ := by
+          ext x
+          exact ⟨fun _ => Set.mem_univ _,fun _ hn => h ⟨x,hn⟩⟩
+        change HasCover R (f '' {x | f x ∉ holes})
+        rw [hAll]
+        exact cover_unit_cycle.image f (hInj _ _) (hStep _ _ w.2.1)
+    · intro s t hn
+      apply Set.disjoint_left.mpr
+      rintro _ ⟨a,_,rfl⟩ ⟨b,_,he⟩
+      exact hn (Subtype.ext (congrArg (fun x : Grid p × H => (x.1.2,x.2)) he).symm)
   have nonzeroMid (x : ZMod p) (h : H) (hh : h ∉ S)
       (ha : point 0 h x ∈ active B Q) : B (point 0 h x) V ≠ 0 := by
     intro hz
@@ -199,10 +234,39 @@ theorem cover_pure_leaf_grid {p : ℕ} [NeZero p] (pOdd : p % 2 = 1) (pLarge : 2
     · exact hy.1 rfl
     · exact hy.2.1 rfl
     · exact hy.2.2 rfl
-  change HasCover R (active B Q)
-  rw [hWhole]
-  exact (hY.union hN disYN).union hZ (Set.disjoint_union_left.mpr ⟨disYZ,disNZ⟩)
+  have outside : Disjoint (Y ∪ N) Z := Set.disjoint_union_left.mpr ⟨disYZ,disNZ⟩
+  have hAvoid : active B Q \ holes = (Y ∪ N) ∪ (Z \ holes) := by
+    rw [hWhole]
+    ext x
+    constructor
+    · rintro ⟨hx | hx,ha⟩
+      · exact Or.inl hx
+      · exact Or.inr ⟨hx,ha⟩
+    · rintro (hx | ⟨hx,ha⟩)
+      · exact ⟨Or.inl hx,fun he => Set.disjoint_left.mp outside hx (holeRows x he)⟩
+      · exact ⟨Or.inr hx,ha⟩
+  change HasCover R (active B Q \ holes)
+  rw [hAvoid]
+  exact (hY.union hN disYN).union hZ (outside.mono_right Set.sdiff_subset)
 
+set_option maxHeartbeats 1000000 in
+theorem cover_pure_leaf_grid {p : ℕ} [NeZero p] (pOdd : p % 2 = 1) (pLarge : 2 < p)
+    {H C : Type*} [AddCommGroup H] [AddCommGroup C]
+    (B : Pairing (Grid p × H) C) (alt : ∀ x,B x x = 0)
+    (D : Pairing H C) (k : H) (T : Set (Grid p × H))
+    (negT : ∀ q ∈ T,-q ∈ T)
+    (lane : ∀ q ∈ T,q.1.2 = 0)
+    (tailTest : ∀ x h q,q ∈ T → B ((x,0),h) q = D h q.2)
+    (zeroU : ∀ x h,B ((x,0),h) ((1,0),0) = 0)
+    (testU : ∀ x y h,y ≠ 0 → B ((x,y),h) ((1,0),0) ≠ 0)
+    (testV : ∀ h,(∀ x,B ((x,0),h) ((0,1),k) ≠ 0) ∨
+      ∃ a,∀ x,B ((x,0),h) ((0,1),k) = 0 ↔ x = a)
+    (tailCover : HasCover (directionStep D (Prod.snd '' T)) (active D (Prod.snd '' T))) :
+    HasCover (directionStep B (adjoinSigned ((1,0),0) (adjoinSigned ((0,1),k) T)))
+      (active B (adjoinSigned ((1,0),0) (adjoinSigned ((0,1),k) T))) := by
+  simpa only [Set.sdiff_empty] using cover_pure_leaf_grid_avoiding pOdd pLarge B alt D k T negT
+    lane tailTest zeroU testU testV tailCover ∅ (by simp) (by simp)
 end NonorthogonalSums
 
+#print axioms NonorthogonalSums.cover_pure_leaf_grid_avoiding
 #print axioms NonorthogonalSums.cover_pure_leaf_grid

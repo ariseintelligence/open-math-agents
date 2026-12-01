@@ -1,4 +1,5 @@
 import PrimeExchange
+import BernoulliFourthMoment
 
 namespace EnotsWolleyExceptions
 
@@ -206,8 +207,46 @@ theorem large_target_part_count_le (X : ℕ) {support : Finset ℕ} {K : ℝ} (K
       rw [Finset.mul_sum]
     _ ≤ _ := mul_le_mul_of_nonneg_left (target_part_reciprocal_sum X prime valid) (by positivity)
 
+open Classical in
+/-- A finite exceptional-count bound in terms of the reciprocal sum of the test primes. -/
+theorem few_large_factors_count_le (X : ℕ) {Y cut : ℕ} (test : Finset ℕ)
+    (largePrimes : ∀ p ∈ test, p.Prime ∧ Y < p)
+    (meanLe : (cut:ℝ) ≤ ∑ p ∈ test, 1/(p:ℝ)) :
+    let μ := ∑ p ∈ test, 1/(p:ℝ)
+    ((((Finset.range X).filter fun k =>
+      (EnotsWolleyExchange.largeFactors Y (k+1)).card ≤ cut).card):ℝ)*(μ-(cut:ℝ))^4 ≤
+      (X:ℝ)*(μ+3*μ^2)+16*(test.card:ℝ)^4 := by
+  let μ := ∑ p ∈ test, 1/(p:ℝ)
+  let ν (k : ℕ) : ℝ := ∑ p ∈ test, (if p ∣ k+1 then (1:ℝ) else 0)
+  let few := (Finset.range X).filter fun k => (EnotsWolleyExchange.largeFactors Y (k+1)).card ≤ cut
+  let testFew := (Finset.range X).filter fun k => ν k ≤ (cut:ℝ)
+  have included : few ⊆ testFew := by
+    intro k hk
+    obtain ⟨kMem, count⟩ := Finset.mem_filter.mp hk
+    have contribution : test.filter (fun p => p ∣ k+1) ⊆ EnotsWolleyExchange.largeFactors Y (k+1) := by
+      intro p hp
+      obtain ⟨mem, dvd⟩ := Finset.mem_filter.mp hp
+      obtain ⟨prime, big⟩ := largePrimes p mem
+      have pos : k+1 ≠ 0 := by omega
+      exact Finset.mem_filter.mpr ⟨Nat.mem_primeFactors.mpr ⟨prime, dvd, pos⟩, big⟩
+    have countLe := (Finset.card_le_card contribution).trans count
+    apply Finset.mem_filter.mpr ⟨kMem, ?_⟩
+    dsimp only [ν]
+    rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_one]
+    exact_mod_cast countLe
+  have size : (few.card:ℝ) ≤ (testFew.card:ℝ) := by exact_mod_cast Finset.card_le_card included
+  dsimp only
+  change (few.card:ℝ)*(μ-(cut:ℝ))^4 ≤ _
+  calc
+    _ ≤ (testFew.card:ℝ)*(μ-(cut:ℝ))^4 := mul_le_mul_of_nonneg_right size (by positivity)
+    _ ≤ ∑ k ∈ Finset.range X, (ν k-μ)^4 :=
+      fourth_moment_controls_low_count (f := ν) meanLe
+    _ ≤ _ := EnotsWolleyBernoulli.divisibility_fourth_moment_bound X test
+      (fun p hp => (largePrimes p hp).1)
+
 end EnotsWolleyExceptions
 
 #print axioms EnotsWolleyExceptions.repeated_large_square_count_le
 #print axioms EnotsWolleyExceptions.fourth_moment_controls_low_count
 #print axioms EnotsWolleyExceptions.large_target_part_count_le
+#print axioms EnotsWolleyExceptions.few_large_factors_count_le

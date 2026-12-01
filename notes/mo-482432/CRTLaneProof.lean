@@ -219,7 +219,7 @@ namespace NonorthogonalSums
 
 abbrev LaneGrid (a : ℕ) (K : Type*) := Grid a × K
 
-variable {a : ℕ} {K C : Type*} [AddCommGroup K] [AddCommGroup C]
+variable {a : ℕ} {K C COut : Type*} [AddCommGroup K] [AddCommGroup C] [AddCommGroup COut]
 
 def laneDirections (Q : Set (LaneGrid a K)) : Set K :=
   Prod.snd '' {q ∈ Q | q.1.1 = 0}
@@ -253,9 +253,11 @@ private def laneMap (a : ℕ) (K : Type*) [AddCommGroup K] : ZMod a × K →+ La
   map_zero' := rfl
   map_add' x y := by simp
 
-private theorem lane_center_cover (B : Pairing K C) (Q : Set (LaneGrid a K))
+private theorem lane_center_cover (P : Pairing (LaneGrid a K) COut)
+    (B : Pairing K C) (Q : Set (LaneGrid a K))
+    (hLane : ∀ x q, x.1.1 = 0 → q.1.1 = 0 → P x q = 0 → B x.2 q.2 = 0)
     (hCover : HasCover (directionStep B (laneDirections Q)) (active B (laneDirections Q))) :
-    HasCover (directionStep (productPairing (detPairing a) B) Q)
+    HasCover (directionStep P Q)
       {x : LaneGrid a K | x.1.1 = 0 ∧ x.2 ∉ laneAnnihilator B (laneDirections Q)} := by
   let E := laneMap a K
   let p := AddMonoidHom.snd (ZMod a) K
@@ -293,7 +295,7 @@ private theorem lane_center_cover (B : Pairing K C) (Q : Set (LaneGrid a K))
   rw [← hSet]
   apply hLift.image E hInj
   rintro x y ⟨q,hq,he,rfl⟩
-  exact ⟨E q,hq,fun hn => he (congrArg Prod.snd hn),map_add E x q⟩
+  exact ⟨E q,hq,fun hn => he (hLane (E x) (E q) rfl rfl hn),map_add E x q⟩
 
 private def lanePure : LaneGrid a K := ((1,0),0)
 
@@ -303,12 +305,11 @@ private def laneSlots (S : AddSubgroup K) (d : ℕ) : Set (LaneGrid a K) :=
   {x | x.2 ∈ S ∧ x.1.2 ≠ 0 ∧ (x.1.1 = 0 ∨ x.1.1 = slotSide d x.1.2)}
 
 private theorem lane_slots_cover [Nontrivial (ZMod a)]
-    (B : Pairing K C) (hAlt : ∀ x, B x x = 0)
+    (P : Pairing (LaneGrid a K) COut) (hAlt : ∀ x, P x x = 0)
+    (hAxis : ∀ (s : ZMod a) (y : K), s ≠ 0 → P ((0,s),y) lanePure ≠ 0)
     (S : AddSubgroup K) (d : ℕ) (Q : Set (LaneGrid a K))
     (hPure : lanePure ∈ Q) (hNeg : ∀ q ∈ Q, -q ∈ Q) :
-    HasCover (directionStep (productPairing (detPairing a) B) Q) (laneSlots S d) := by
-  let P := productPairing (detPairing a) B
-  have alt (x : LaneGrid a K) : P x x = 0 := Prod.ext (detPairing_alt x.1) (hAlt x.2)
+    HasCover (directionStep P Q) (laneSlots S d) := by
   let f (x : LaneGrid a K) : LaneGrid a K :=
     ((if x.1.1 = 0 then slotSide d x.1.2 else 0,x.1.2),x.2)
   have side_ne_zero (s : ZMod a) : slotSide d s ≠ 0 := by
@@ -318,10 +319,10 @@ private theorem lane_slots_cover [Nontrivial (ZMod a)]
       directionStep P Q ((0,s),y) ((slotSide d s,s),y) := by
     by_cases he : s = (d : ZMod a)
     · refine ⟨lanePure,hPure,?_,?_⟩
-      · exact fun hn => hs (by simpa [P,lanePure] using congrArg Prod.fst hn)
+      · exact hAxis s y hs
       · simp [slotSide,he,lanePure,Prod.mk_add_mk]
     · refine ⟨-lanePure,hNeg _ hPure,?_,?_⟩
-      · exact fun hn => hs (by simpa [P,lanePure] using congrArg Prod.fst hn)
+      · simpa only [map_neg,neg_ne_zero] using hAxis s y hs
       · simp [slotSide,he,lanePure,Prod.mk_add_mk]
   apply HasCover.of_involution f
   · rintro x ⟨h0,hs,hx⟩
@@ -343,17 +344,18 @@ private theorem lane_slots_cover [Nontrivial (ZMod a)]
       simpa [f] using forward s y hs
     · change t = slotSide d s at ht
       subst t
-      simpa [f,side_ne_zero] using directionStep_symm alt hNeg (forward s y hs)
+      simpa [f,side_ne_zero] using directionStep_symm hAlt hNeg (forward s y hs)
 
 private def laneRemainder (S : AddSubgroup K) (d : ℕ) : Set (LaneGrid a K) :=
   {x | x.1.1 ≠ 0 ∧ ¬ (x.2 ∈ S ∧ x.1.2 ≠ 0 ∧ x.1.1 = slotSide d x.1.2)}
 
-private theorem lane_remainder_cover [Finite K] (B : Pairing K C) (S : AddSubgroup K)
+private theorem lane_remainder_cover [Finite K] (P : Pairing (LaneGrid a K) COut) (S : AddSubgroup K)
     (ha : 2 < a) (haOdd : a % 2 = 1) (v : K)
+    (hAxis : ∀ (t s : ZMod a) (y : K), t ≠ 0 → P ((t,s),y) (laneCoupled v) ≠ 0)
     (cop : a.Coprime (addOrderOf v)) (ho : addOrderOf v % 2 = 1)
     (Q : Set (LaneGrid a K)) (hCoupled : laneCoupled v ∈ Q)
     (hNeg : ∀ q ∈ Q, -q ∈ Q) :
-    HasCover (directionStep (productPairing (detPairing a) B) Q)
+    HasCover (directionStep P Q)
       (laneRemainder S (addOrderOf (QuotientAddGroup.mk' S v))) := by
   let d := addOrderOf (QuotientAddGroup.mk' S v)
   let I := {t : ZMod a // t ≠ 0}
@@ -361,7 +363,7 @@ private theorem lane_remainder_cover [Finite K] (B : Pairing K C) (S : AddSubgro
   let D (i : I) : Set (ZMod a × K) :=
     {x | ¬ (x.2 ∈ S ∧ x.1 ≠ 0 ∧ i.1 = slotSide d x.1)}
   let A (i : I) := e i '' D i
-  have locals (i : I) : HasCover (directionStep (productPairing (detPairing a) B) Q) (A i) := by
+  have locals (i : I) : HasCover (directionStep P Q) (A i) := by
     apply (cover_diagonal_subgroup_slots ha haOdd v S cop ho i.1).image (e i)
     · intro x y he
       exact Prod.ext (congrArg (fun z : LaneGrid a K => z.1.2) he)
@@ -369,10 +371,10 @@ private theorem lane_remainder_cover [Finite K] (B : Pairing K C) (S : AddSubgro
     · intro x y hh
       rcases hh with rfl | rfl
       · refine ⟨laneCoupled v,hCoupled,?_,?_⟩
-        · exact fun hn => i.2 (by simpa [e,laneCoupled] using congrArg Prod.fst hn)
+        · exact hAxis i.1 x.1 x.2 i.2
         · simp [e,laneCoupled,Prod.mk_add_mk]
       · refine ⟨-laneCoupled v,hNeg _ hCoupled,?_,?_⟩
-        · exact fun hn => i.2 (by simpa [e,laneCoupled] using congrArg Prod.fst hn)
+        · simpa only [map_neg,neg_ne_zero] using hAxis i.1 x.1 x.2 i.2
         · simp [e,laneCoupled,sub_eq_add_neg,Prod.mk_add_mk]
   have hDis : Pairwise fun i j : I => Disjoint (A i) (A j) := by
     intro i j hij
@@ -390,20 +392,23 @@ private theorem lane_remainder_cover [Finite K] (B : Pairing K C) (S : AddSubgro
   rw [← hSet]
   exact HasCover.iUnion_of_disjoint locals hDis
 
-/-- A pure axis and a coupled transverse direction suffice whenever the directions
-along the center detect all activity of the second factor and admit a cover there. -/
-theorem cover_plane_with_detecting_lane [Finite K]
-    (B : Pairing K C) (hAlt : ∀ x, B x x = 0)
+/-- The lane cover uses the pairing only for the two selected axes and the
+directions on the lane. This permits the plane value and a component of the
+orthogonal complement's value to lie in the same cyclic group. -/
+theorem cover_with_detecting_lane [Finite K]
+    (P : Pairing (LaneGrid a K) COut) (hAlt : ∀ x, P x x = 0) (B : Pairing K C)
     (ha : 2 < a) (haOdd : a % 2 = 1) (v : K)
     (cop : a.Coprime (addOrderOf v)) (ho : addOrderOf v % 2 = 1)
     (Q : Set (LaneGrid a K)) (hPure : ((1,0),0) ∈ Q) (hCoupled : ((0,1),v) ∈ Q)
     (hNeg : ∀ q ∈ Q, -q ∈ Q)
+    (hLane : ∀ x q, x.1.1 = 0 → q.1.1 = 0 → P x q = 0 → B x.2 q.2 = 0)
+    (hOrigin : ∀ x q, x.1 = 0 → B x.2 q.2 = 0 → P x q = 0)
+    (hPureTest : ∀ (s : ZMod a) (y : K), s ≠ 0 → P ((0,s),y) ((1,0),0) ≠ 0)
+    (hCoupledTest : ∀ (t s : ZMod a) (y : K), t ≠ 0 → P ((t,s),y) ((0,1),v) ≠ 0)
     (hDetect : active B (Prod.snd '' Q) ⊆ active B (laneDirections Q))
     (hCover : HasCover (directionStep B (laneDirections Q)) (active B (laneDirections Q))) :
-    HasCover (directionStep (productPairing (detPairing a) B) Q)
-      (active (productPairing (detPairing a) B) Q) := by
+    HasCover (directionStep P Q) (active P Q) := by
   have : Nontrivial (ZMod a) := ZMod.nontrivial_iff.mpr (by omega)
-  let P := productPairing (detPairing a) B
   let S := laneAnnihilator B (laneDirections Q)
   let d := addOrderOf (QuotientAddGroup.mk' S v)
   let A : Set (LaneGrid a K) := {x | x.1.1 = 0 ∧ x.2 ∉ S}
@@ -419,8 +424,9 @@ theorem cover_plane_with_detecting_lane [Finite K]
     · exact n0 h1
     · exact h3.elim n0 (fun he => hn ⟨h1,h2,he⟩)
   have hUnion : HasCover (directionStep P Q) ((A ∪ T) ∪ R) :=
-    ((lane_center_cover B Q hCover).union (lane_slots_cover B hAlt S d Q hPure hNeg) hAT).union
-      (lane_remainder_cover B S ha haOdd v cop ho Q hCoupled hNeg) hATR
+    ((lane_center_cover P B Q hLane hCover).union
+      (lane_slots_cover P hAlt hPureTest S d Q hPure hNeg) hAT).union
+      (lane_remainder_cover P S ha haOdd v hCoupledTest cop ho Q hCoupled hNeg) hATR
   have hSet : ((A ∪ T) ∪ R) = active P Q := by
     ext x
     constructor
@@ -438,8 +444,7 @@ theorem cover_plane_with_detecting_lane [Finite K]
             have hTwo : x.2 ∈ active B (Prod.snd '' Q) := by
               refine ⟨q.2,⟨q,hq,rfl⟩,?_⟩
               intro h0
-              apply hPair
-              simp [P,fst_zero,h0]
+              exact hPair (hOrigin x q fst_zero h0)
             exact (mem_active_iff_not_mem_laneAnnihilator.mp (hDetect hTwo)) hs
           exact Or.inl (Or.inr ⟨hs,hn,Or.inl ht⟩)
         · exact Or.inl (Or.inl ⟨ht,hs⟩)
@@ -448,6 +453,29 @@ theorem cover_plane_with_detecting_lane [Finite K]
         · exact Or.inr ⟨ht,hh⟩
   rw [← hSet]
   exact hUnion
+
+/-- A pure axis and a coupled transverse direction suffice whenever the directions
+along the center detect all activity of the second factor and admit a cover there. -/
+theorem cover_plane_with_detecting_lane [Finite K]
+    (B : Pairing K C) (hAlt : ∀ x, B x x = 0)
+    (ha : 2 < a) (haOdd : a % 2 = 1) (v : K)
+    (cop : a.Coprime (addOrderOf v)) (ho : addOrderOf v % 2 = 1)
+    (Q : Set (LaneGrid a K)) (hPure : ((1,0),0) ∈ Q) (hCoupled : ((0,1),v) ∈ Q)
+    (hNeg : ∀ q ∈ Q, -q ∈ Q)
+    (hDetect : active B (Prod.snd '' Q) ⊆ active B (laneDirections Q))
+    (hCover : HasCover (directionStep B (laneDirections Q)) (active B (laneDirections Q))) :
+    HasCover (directionStep (productPairing (detPairing a) B) Q)
+      (active (productPairing (detPairing a) B) Q) := by
+  let P := productPairing (detPairing a) B
+  apply cover_with_detecting_lane P (fun x => Prod.ext (detPairing_alt x.1) (hAlt x.2))
+    B ha haOdd v cop ho Q hPure hCoupled hNeg ?_ ?_ ?_ ?_ hDetect hCover
+  · exact fun _ _ _ _ h => congrArg Prod.snd h
+  · intro x q hx h
+    simp [P,hx,h]
+  · intro s y hs hn
+    exact hs (by simpa [P] using congrArg Prod.fst hn)
+  · intro t s y ht hn
+    exact ht (by simpa [P] using congrArg Prod.fst hn)
 
 /-- Cyclic primary pairings among the lane directions supply its cover,
 regardless of the pairings among directions off the lane. -/
@@ -467,5 +495,6 @@ theorem cover_plane_with_primary_lane [Finite K] [Finite C] [IsAddCyclic C]
 
 end NonorthogonalSums
 
+#print axioms NonorthogonalSums.cover_with_detecting_lane
 #print axioms NonorthogonalSums.cover_plane_with_detecting_lane
 #print axioms NonorthogonalSums.cover_plane_with_primary_lane

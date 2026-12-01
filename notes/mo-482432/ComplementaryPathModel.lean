@@ -175,7 +175,7 @@ theorem cover_path_model [Fact p.Prime] [Fact r.Prime]
   rw [hActive]
   exact h
 
-private theorem indexed_signed_quad {G : Type*} [AddCommGroup G] (u v w z : G) :
+theorem indexed_signed_quad {G : Type*} [AddCommGroup G] (u v w z : G) :
     indexedSignedDirections (![u,v,w,z] : Fin 4 → G) = signedQuad u v w z := by
   ext x
   constructor

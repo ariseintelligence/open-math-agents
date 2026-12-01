@@ -8,7 +8,7 @@ variable {G K : Type*} [AddCommGroup G] [AddCommGroup K]
 def crossPairingDet {p : ℕ} (B : Pairing G (ZMod p)) (u v w z : G) : ZMod p :=
   B u w * B v z - B u z * B v w
 
-private def axisCoordinates {p : ℕ} [Fact p.Prime]
+def axisCoordinates {p : ℕ} [Fact p.Prime]
     (B : Pairing G (ZMod p)) (u v w z : G) : G →+ Grid p × Grid p where
   toFun x :=
     (((B x w * B v z - B x z * B v w) / crossPairingDet B u v w z,
@@ -20,7 +20,7 @@ private def axisCoordinates {p : ℕ} [Fact p.Prime]
     · apply Prod.ext <;> simp [div_eq_mul_inv,AddMonoidHom.add_apply] <;> ring
     · exact Prod.ext (map_add (B u) x y) (map_add (B v) x y)
 
-private theorem axes_coords_left {p : ℕ} [Fact p.Prime]
+theorem axes_coords_left {p : ℕ} [Fact p.Prime]
     (B : Pairing G (ZMod p)) (hAlt : ∀ x,B x x = 0)
     (u v w z : G) (huv : B u v = 0) (hDet : crossPairingDet B u v w z ≠ 0) :
     axisCoordinates B u v w z u = ((1,0),0) := by
@@ -32,7 +32,7 @@ private theorem axes_coords_left {p : ℕ} [Fact p.Prime]
       rw [mul_comm (B u w) (B u z),sub_self,zero_div]
   · exact Prod.ext (hAlt u) hvu
 
-private theorem axes_coords_right {p : ℕ} [Fact p.Prime]
+theorem axes_coords_right {p : ℕ} [Fact p.Prime]
     (B : Pairing G (ZMod p)) (hAlt : ∀ x,B x x = 0)
     (u v w z : G) (huv : B u v = 0) (hDet : crossPairingDet B u v w z ≠ 0) :
     axisCoordinates B u v w z v = ((0,1),0) := by
@@ -43,7 +43,7 @@ private theorem axes_coords_right {p : ℕ} [Fact p.Prime]
     · exact div_self hDet
   · exact Prod.ext huv (hAlt v)
 
-private theorem axes_coords_transverse {p : ℕ} [Fact p.Prime]
+theorem axes_coords_transverse {p : ℕ} [Fact p.Prime]
     (B : Pairing G (ZMod p)) (u v w z x : G) (hxw : B x w = 0) (hxz : B x z = 0) :
     axisCoordinates B u v w z x = (0,(B u x,B v x)) := by
   apply Prod.ext
@@ -54,7 +54,7 @@ private theorem axes_coords_transverse {p : ℕ} [Fact p.Prime]
       simp [hxw,hxz]
   · rfl
 
-private theorem axis_coordinates_test_transverse {p : ℕ} [Fact p.Prime]
+theorem axis_coordinates_test_transverse {p : ℕ} [Fact p.Prime]
     (B : Pairing G (ZMod p)) (u v w z x : G) (hDet : crossPairingDet B u v w z ≠ 0) :
     gridDot (axisCoordinates B u v w z x).1 (B u w,B v w) = B x w ∧
       gridDot (axisCoordinates B u v w z x).1 (B u z,B v z) = B x z := by
@@ -70,7 +70,7 @@ private theorem axis_coordinates_test_transverse {p : ℕ} [Fact p.Prime]
     unfold crossPairingDet
     ring
 
-private theorem crossPairing_detects {p : ℕ} [Fact p.Prime]
+theorem crossPairing_detects {p : ℕ} [Fact p.Prime]
     (B : Pairing G (ZMod p)) (u v w z : G) (hDet : crossPairingDet B u v w z ≠ 0)
     (t : Grid p) (ht : t ≠ 0) :
     gridDot t (B u w,B v w) ≠ 0 ∨ gridDot t (B u z,B v z) ≠ 0 := by

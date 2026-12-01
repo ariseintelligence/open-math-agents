@@ -172,7 +172,7 @@ private theorem cover_axis_rows (D : Pairing K C) (Q : Set (TwoAxisGrid p K))
   rintro _ ⟨x,_,rfl⟩ ⟨y,_,he⟩
   exact h (Subtype.ext (congrArg (fun z : TwoAxisGrid p K => z.1.1) he).symm)
 
-private theorem slotSide_sign {a d : ℕ} (x : ZMod a) :
+theorem slotSide_sign {a d : ℕ} (x : ZMod a) :
     slotSide d x = 1 ∨ slotSide d x = -1 := by
   unfold slotSide
   split

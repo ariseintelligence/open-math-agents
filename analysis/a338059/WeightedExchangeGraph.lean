@@ -350,6 +350,81 @@ theorem incoming_weight_le (g : ExchangeGraph) (primes : ∀ p ∈ g.support, p.
   · rw [Finset.not_nonempty_iff_eq_empty.mp h, Finset.sum_empty]
     exact mul_nonneg sNonneg uNonneg
 
+/-- A good source sends the required weight after accounting for one protected prime. -/
+theorem outgoing_weight_ge (g : ExchangeGraph)
+    (primes : ∀ p ∈ g.support, p.Prime) (pIn : g.firstTarget ∈ g.support)
+    (qIn : g.secondTarget ∈ g.support) (order : g.firstTarget < g.secondTarget)
+    {ε : ℝ} (εNonneg : 0 ≤ ε)
+    (window : ∀ j ∈ g.sources, ∀ r ∈ g.removals j, ∀ t ∈ g.targets,
+      1/(4*(t:ℝ))-ε/2 ≤ ((admissibleInserted (g.mask j r) (g.part j) r t).card:ℝ)*
+        (Real.log (r:ℝ)/((g.part j:ℝ)*(r:ℝ))))
+    {j : ℕ} (hj : j ∈ g.sources) :
+    (3/16)*((1:ℝ)/(g.firstTarget:ℝ)+1/(g.secondTarget:ℝ))-ε ≤
+      ∑ a ∈ g.choices j, g.weight ⟨j,a⟩ := by
+  classical
+  let κ := (largeFactors g.threshold (W j)).card
+  let m := (g.removals j).card
+  let A : ℝ := (1/4)*((1:ℝ)/(g.firstTarget:ℝ)+1/(g.secondTarget:ℝ))
+  let ratio : ℝ := (m:ℝ)/(κ:ℝ)
+  have APos : 0 ≤ A := by unfold A; positivity
+  obtain ⟨after, _, full, good⟩ := mem_sources.mp hj
+  have enough : 4 ≤ κ := good.2.2
+  have κPos : 0 < (κ:ℝ) := by exact_mod_cast (show 0 < κ by omega)
+  have cPos : 0 < (g.part j:ℝ) := by
+    exact_mod_cast (target_part_factorization (W_pos (Nat.zero_lt_of_lt after)) full).1
+  have pPos : 0 < (g.firstTarget:ℝ) := by exact_mod_cast (primes _ pIn).pos
+  have qPos : 0 < (g.secondTarget:ℝ) := by exact_mod_cast (primes _ qIn).pos
+  have ratioLower : (3/4:ℝ) ≤ ratio := by
+    have le : 3*κ ≤ 4*m := eligible_removed_count enough
+    have real : 3*(κ:ℝ) ≤ 4*(m:ℝ) := by exact_mod_cast le
+    exact (le_div_iff₀ κPos).mpr (by linarith)
+  have ratioUpper : ratio ≤ 1 := by
+    have le : m ≤ κ := Finset.card_le_card (Finset.erase_subset _ _)
+    exact (div_le_iff₀ κPos).mpr (by simpa using (show (m:ℝ) ≤ (κ:ℝ) by exact_mod_cast le))
+  have perTarget (r : ℕ) (hr : r ∈ g.removals j) (t : ℕ) (ht : t ∈ g.targets) :
+      (1/(κ:ℝ))*(1/(4*(t:ℝ))-ε/2) ≤
+        ∑ ell ∈ admissibleInserted (g.mask j r) (g.part j) r t, g.weight ⟨j,r,t,ell⟩ := by
+    let inserted := admissibleInserted (g.mask j r) (g.part j) r t
+    have prime := Nat.prime_of_mem_primeFactors (Finset.mem_filter.mp (Finset.mem_erase.mp hr).2).1
+    have rPos : 0 < (r:ℝ) := by exact_mod_cast prime.pos
+    calc
+      _ ≤ (1/(κ:ℝ))*((inserted.card:ℝ)*(Real.log (r:ℝ)/((g.part j:ℝ)*(r:ℝ)))) :=
+        mul_le_mul_of_nonneg_left (window j hj r hr t ht) (by positivity)
+      _ = _ := by
+        change _ = ∑ _ ∈ inserted, Real.log (r:ℝ)/((g.part j:ℝ)*(r:ℝ)*(κ:ℝ))
+        rw [Finset.sum_const, nsmul_eq_mul]
+        field_simp [κPos.ne', cPos.ne', rPos.ne']
+  have perRemoved (r : ℕ) (hr : r ∈ g.removals j) :
+      (1/(κ:ℝ))*(A-ε) ≤
+        ∑ t ∈ g.targets, ∑ ell ∈ admissibleInserted (g.mask j r) (g.part j) r t,
+          g.weight ⟨j,r,t,ell⟩ := by
+    have first : g.firstTarget ∈ g.targets := Finset.mem_insert_self _ _
+    have second : g.secondTarget ∈ g.targets := Finset.mem_insert_of_mem (Finset.mem_singleton_self _)
+    have outside : g.firstTarget ∉ ({g.secondTarget} : Finset ℕ) :=
+      fun h => order.ne (Finset.mem_singleton.mp h)
+    rw [targets, Finset.sum_insert outside, Finset.sum_singleton]
+    have both := add_le_add (perTarget r hr _ first) (perTarget r hr _ second)
+    refine le_trans ?_ both
+    apply le_of_eq
+    dsimp [A]
+    field_simp [κPos.ne', pPos.ne', qPos.ne']
+    ring
+  have lowerSum : ratio*(A-ε) ≤ ∑ a ∈ g.choices j, g.weight ⟨j,a⟩ := by
+    rw [choices, Finset.sum_sigma]
+    simp only [Finset.sum_sigma]
+    calc
+      _ = ∑ _ ∈ g.removals j, (1/(κ:ℝ))*(A-ε) := by
+        rw [Finset.sum_const, nsmul_eq_mul]
+        change (m:ℝ)/(κ:ℝ)*(A-ε) = (m:ℝ)*((1/(κ:ℝ))*(A-ε))
+        ring
+      _ ≤ _ := Finset.sum_le_sum perRemoved
+  calc
+    _ = (3/4)*A-ε := by dsimp [A]; ring
+    _ ≤ ratio*A-ratio*ε := sub_le_sub (mul_le_mul_of_nonneg_right ratioLower APos)
+      (by simpa using mul_le_mul_of_nonneg_right ratioUpper εNonneg)
+    _ = ratio*(A-ε) := by ring
+    _ ≤ _ := lowerSum
+
 end ExchangeGraph
 end EnotsWolleyPrimeRuns
 
@@ -357,3 +432,4 @@ end EnotsWolleyPrimeRuns
 #print axioms EnotsWolleyPrimeRuns.ExchangeGraph.facts_of_edge
 #print axioms EnotsWolleyPrimeRuns.ExchangeGraph.total_weight_by_destinations
 #print axioms EnotsWolleyPrimeRuns.ExchangeGraph.incoming_weight_le
+#print axioms EnotsWolleyPrimeRuns.ExchangeGraph.outgoing_weight_ge

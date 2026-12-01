@@ -8,7 +8,7 @@ variable {G H : Type*} [AddCommGroup G] [AddCommGroup H]
 def signedQuad (u v w z : G) : Set G :=
   adjoinSigned u (signedTriple v w z)
 
-private theorem preimage_adjoinSigned_equiv (e : G ≃+ H) (u : H) (S : Set H) :
+theorem preimage_adjoinSigned_equiv (e : G ≃+ H) (u : H) (S : Set H) :
     e ⁻¹' adjoinSigned u S = adjoinSigned (e.symm u) (e ⁻¹' S) := by
   have h := preimage_adjoinSigned e.toAddMonoidHom e.injective (e.symm u) S
   change e ⁻¹' adjoinSigned (e (e.symm u)) S = adjoinSigned (e.symm u) (e ⁻¹' S) at h
@@ -60,7 +60,7 @@ theorem cover_signedQuad_full_order [Finite G] {m : ℕ} [NeZero m]
 
 open OMA.S_mo_482432
 
-private theorem mem_signedQuad_iff {N : Type*} [AddCommGroup N] [DecidableEq N]
+theorem mem_signedQuad_iff {N : Type*} [AddCommGroup N] [DecidableEq N]
     {u v w z x : N} :
     x ∈ signedQuad u v w z ↔ ∃ q ∈ ({u,v,w,z} : Finset N), x = q ∨ x = -q := by
   constructor

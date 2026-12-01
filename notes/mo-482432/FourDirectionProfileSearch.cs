@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 public sealed class FourDirectionProfileSearch
 {
@@ -262,6 +263,177 @@ public sealed class FourDirectionProfileSearch
             }
         }
         return $"Verified all mixed nonunit matrices modulo {p * r}: {patterns} labeled support patterns, {checks} normalized matrices, {search.size - 1} nonzero profiles per graph.";
+    }
+
+    private static int[][] BuildEdgePermutations()
+    {
+        var maps = new List<int[]>();
+        for (int a = 0; a < Labels; a++)
+        for (int b = 0; b < Labels; b++)
+        for (int c = 0; c < Labels; c++)
+        {
+            if (a == b || a == c || b == c) continue;
+            int[] permutation = { a, b, c, 6 - a - b - c };
+            int[] map = new int[From.Length];
+            for (int edge = 0; edge < map.Length; edge++)
+            {
+                int u = permutation[From[edge]], v = permutation[To[edge]];
+                int low = Math.Min(u, v), high = Math.Max(u, v);
+                for (int source = 0; source < From.Length; source++)
+                {
+                    if (From[source] != low || To[source] != high) continue;
+                    map[edge] = u < v ? source + 1 : -(source + 1);
+                    break;
+                }
+            }
+            maps.Add(map);
+        }
+        return maps.ToArray();
+    }
+
+    private static int PermutedSupport(int[] colors, int[] edgeMap)
+    {
+        int code = 0, place = 1;
+        foreach (int entry in edgeMap)
+        {
+            code += place * colors[Math.Abs(entry) - 1];
+            place *= 3;
+        }
+        return code;
+    }
+
+    private static bool IsOddPrime(int p)
+    {
+        if (p < 3 || p % 2 == 0) return false;
+        for (int d = 3; d <= p / d; d += 2)
+            if (p % d == 0) return false;
+        return true;
+    }
+
+    private static int[] NonzeroInverses(int p)
+    {
+        int[] inverses = new int[p];
+        for (int a = 1; a < p; a++)
+        for (int b = 1; b < p; b++)
+            if (a * b % p == 1) { inverses[a] = b; break; }
+        return inverses;
+    }
+
+    private static int ConjugatedEntry(int[] entries, int[] edgeMap, int mask, int edge, int m)
+    {
+        int from = edgeMap[edge];
+        int value = entries[Math.Abs(from) - 1];
+        bool negate = ((mask >> From[edge]) & 1) != ((mask >> To[edge]) & 1);
+        return value == 0 || negate == (from < 0) ? value : m - value;
+    }
+
+    private static bool IsLeastRepresentative(int[] entries, int[] colors, List<int[]> stabilizer,
+        int firstP, int firstR, int p, int r, int[] pInverse, int[] rInverse)
+    {
+        int m = p * r;
+        foreach (int[] map in stabilizer)
+        for (int mask = 0; mask < 8; mask++)
+        {
+            // Simultaneously reversing all four signs gives the same conjugation.
+            int scaleP = pInverse[ConjugatedEntry(entries, map, mask, firstP, m) / r];
+            int scaleR = rInverse[ConjugatedEntry(entries, map, mask, firstR, m) / p];
+            for (int edge = 0; edge < entries.Length; edge++)
+            {
+                if (colors[edge] == 0) continue;
+                int raw = ConjugatedEntry(entries, map, mask, edge, m);
+                int candidate = colors[edge] == 1
+                    ? r * (raw / r * scaleP % p)
+                    : p * (raw / p * scaleR % r);
+                if (candidate < entries[edge]) return false;
+                if (candidate > entries[edge]) break;
+            }
+        }
+        return true;
+    }
+
+    // Relabeling and simultaneous row/column sign changes preserve the matching question.
+    // Renormalize the earliest edge of each prime order after each such transformation.
+    public static string RunOrbitReducedMixed(int p, int r)
+    {
+        if (!IsOddPrime(p) || !IsOddPrime(r) || p == r)
+            throw new ArgumentException("Expected distinct odd primes.");
+        long m = (long)p * r;
+        if (m > byte.MaxValue + 1 || Slots * m * m * m * m > Array.MaxLength)
+            throw new ArgumentOutOfRangeException(nameof(r), "The profile table exceeds array bounds.");
+
+        var search = new FourDirectionProfileSearch((int)m);
+        int[][] permutations = BuildEdgePermutations();
+        int[] inverseP = NonzeroInverses(p), inverseR = NonzeroInverses(r);
+        int[] colors = new int[From.Length];
+        int[] choices = new int[From.Length];
+        int[] entries = new int[From.Length];
+        int[,] matrix = new int[Labels, Labels];
+        int labeledSupports = 0, supportOrbits = 0, checkedRepresentatives = 0;
+        long normalizedMatrices = 0;
+        for (int support = 0; support < 729; support++)
+        {
+            int digits = support, firstP = -1, firstR = -1, cases = 1;
+            for (int edge = 0; edge < colors.Length; edge++)
+            {
+                int color = digits % 3;
+                colors[edge] = color;
+                digits /= 3;
+                choices[edge] = 1;
+                if (color == 1)
+                {
+                    if (firstP < 0) firstP = edge;
+                    else choices[edge] = p - 1;
+                }
+                if (color == 2)
+                {
+                    if (firstR < 0) firstR = edge;
+                    else choices[edge] = r - 1;
+                }
+                cases = checked(cases * choices[edge]);
+            }
+            if (firstP < 0 || firstR < 0) continue;
+            labeledSupports++;
+            normalizedMatrices += cases;
+
+            var stabilizer = new List<int[]>();
+            bool leastSupport = true;
+            foreach (int[] map in permutations)
+            {
+                int candidate = PermutedSupport(colors, map);
+                if (candidate < support) { leastSupport = false; break; }
+                if (candidate == support) stabilizer.Add(map);
+            }
+            if (!leastSupport) continue;
+            supportOrbits++;
+
+            for (int code = 0; code < cases; code++)
+            {
+                int remaining = code;
+                for (int edge = 0; edge < colors.Length; edge++)
+                {
+                    int coefficient = 1 + remaining % choices[edge];
+                    remaining /= choices[edge];
+                    entries[edge] = colors[edge] == 1 ? r * coefficient
+                        : colors[edge] == 2 ? p * coefficient : 0;
+                }
+                if (!IsLeastRepresentative(entries, colors, stabilizer, firstP, firstR,
+                    p, r, inverseP, inverseR)) continue;
+
+                for (int edge = 0; edge < entries.Length; edge++)
+                {
+                    matrix[From[edge], To[edge]] = entries[edge];
+                    matrix[To[edge], From[edge]] = -entries[edge];
+                }
+                checkedRepresentatives++;
+                int matched = search.Match(matrix);
+                if (matched < search.size - 1)
+                    return $"DEFICIT modulus={m} entries={string.Join(",", entries)} matched={matched} required={search.size - 1}";
+                search.VerifyCover();
+                if (checkedRepresentatives % 100 == 0)
+                    Console.WriteLine($"Modulo {m}: verified {checkedRepresentatives} orbit representatives.");
+            }
+        }
+        return $"Verified all mixed nonunit matrices modulo {m}: {labeledSupports} labeled supports, {supportOrbits} support orbits, {normalizedMatrices} unit-normalized labeled matrices, {checkedRepresentatives} orbit representatives, {search.size - 1} nonzero profiles per graph.";
     }
 
 }

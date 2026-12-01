@@ -55,25 +55,27 @@ theorem plane_split_full_order {d : ℕ} [NeZero d] (B : Pairing G (ZMod d))
     (hRange x).mpr (ZModModule.char_nsmul_eq_zero d x)
   exact ⟨φ,hi,plane_split B hAlt φ hi u v hu hv hφ.symm (fun _ => hAll _) (fun _ => hAll _)⟩
 
-/-- If all directions except a pure first-factor axis are isotropic in the
-first factor, a direction that pairs nontrivially with that axis determines
-an orthogonal plane split. The remaining directions all lie on its lane. -/
-theorem cover_product_pure_axis [Finite G] [Finite K] {p r : ℕ}
+/-- A direction orthogonal to the residual directions in the first factor
+gives the transverse axis. The plane can be removed once its residual
+directions admit a cover. -/
+theorem cover_product_pure_axis_from_lane [Finite G] [Finite K] {p r : ℕ}
     (hp : p.Prime) (hr : r.Prime) (hpOdd : p % 2 = 1) (hrOdd : r % 2 = 1) (cop : p.Coprime r)
     (hG : ∀ x : G, p • x = 0) (hK : ∀ x : K, r • x = 0)
     (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
     (hAltB : ∀ x, B x x = 0) (hAltD : ∀ x, D x x = 0)
     (u : G) (T : Set (G × K)) (hNeg : ∀ q ∈ T, -q ∈ T)
-    (hIso : ∀ q ∈ T, ∀ w ∈ T, B q.1 w.1 = 0)
-    (v : G × K) (hv : v ∈ T) (hNonzero : B u v.1 ≠ 0) :
+    (v : G × K) (hv : v ∈ T) (hNonzero : B u v.1 ≠ 0)
+    (hLaneV : ∀ q ∈ T, B q.1 v.1 = 0)
+    (hRemaining : ∀ (H : AddSubgroup G) (f : (G × K) →+ (H × K)),
+      (∀ q ∈ T, ∀ z ∈ T, B (f q).1.1 (f z).1.1 = B q.1 z.1) →
+      HasCover (directionStep (productPairing (pullPairing B H.subtype) D) (f '' T))
+        (active (productPairing (pullPairing B H.subtype) D) (f '' T))) :
     HasCover (directionStep (productPairing B D) (adjoinSigned (u,0) T))
       (active (productPairing B D) (adjoinSigned (u,0) T)) := by
   classical
   let : NeZero p := ⟨hp.ne_zero⟩
   let : NeZero r := ⟨hr.ne_zero⟩
   let : Fact p.Prime := ⟨hp⟩
-  let : IsAddCyclic (ZMod p × ZMod r) := AddGroup.isAddCyclic_prod_iff.mpr
-    ⟨inferInstance,inferInstance,by simpa only [Nat.card_zmod] using cop⟩
   have hp3 : 2 < p := by have h := hp.two_le; omega
   have hOrd : addOrderOf (B u v.1) = p := by
     have hd := addOrderOf_dvd_of_nsmul_eq_zero (ZModModule.char_nsmul_eq_zero p (B u v.1))
@@ -111,7 +113,7 @@ theorem cover_product_pure_axis [Finite G] [Finite K] {p r : ℕ}
   have onLane (q : Grid p × (H × K)) (hq : E q ∈ T) : q.1.1 = 0 := by
     have h := congrArg Prod.fst (hP q V)
     change B (E q).1 (E V).1 = φ (detPairing p q.1 V.1) + HB q.2.1 V.2.1 at h
-    rw [hE₂,hIso (E q) hq v hv] at h
+    rw [hE₂,hLaneV (E q) hq] at h
     have he : φ q.1.1 = 0 := by simpa [V,k] using h.symm
     exact hφ (by simpa only [map_zero] using he)
   have axis_cases (q : Grid p × (H × K)) (hq : q ∈ L) : E q ∈ T ∨ q = U ∨ q = -U := by
@@ -130,18 +132,27 @@ theorem cover_product_pure_axis [Finite G] [Finite K] {p r : ℕ}
     · exact ⟨q.2,⟨q,⟨hq,onLane q hT⟩,rfl⟩,hn⟩
     · exact (hn (by simp [U])).elim
     · exact (hn (by simp [U])).elim
-  have hRAlt (x : H × K) : R x x = 0 := Prod.ext (hAltB x.1.1) (hAltD x.2)
-  have hAnn : ∀ q ∈ laneDirections L, ∀ w ∈ laneDirections L, r ^ 1 • R q w = 0 := by
-    rintro _ ⟨q,⟨hq,hq0⟩,rfl⟩ _ ⟨w,⟨hw,hw0⟩,rfl⟩
-    have h := congrArg Prod.fst (hP q w)
-    change B (E q).1 (E w).1 = φ (detPairing p q.1 w.1) + HB q.2.1 w.2.1 at h
-    rw [hIso _ (toT q hq hq0) _ (toT w hw hw0)] at h
-    have hHB : HB q.2.1 w.2.1 = 0 := by simpa [hq0,hw0] using h.symm
-    apply Prod.ext
-    · change r ^ 1 • HB q.2.1 w.2.1 = 0
-      simp [hHB]
-    · change r ^ 1 • D q.2.2 w.2.2 = 0
-      simpa only [pow_one] using ZModModule.char_nsmul_eq_zero r (D q.2.2 w.2.2)
+  let F : (G × K) →+ (H × K) := (AddMonoidHom.snd (Grid p) (H × K)).comp E.symm.toAddMonoidHom
+  have hF : laneDirections L = F '' T := by
+    ext z
+    constructor
+    · rintro ⟨q,⟨hq,hq0⟩,rfl⟩
+      exact ⟨E q,toT q hq hq0,by change (E.symm (E q)).2 = q.2; rw [E.symm_apply_apply]⟩
+    · rintro ⟨q,hq,rfl⟩
+      have hq' : E (E.symm q) ∈ T := by simpa only [E.apply_symm_apply] using hq
+      exact ⟨E.symm q,⟨Or.inl hq',onLane _ hq'⟩,rfl⟩
+  have hPairs (q : G × K) (hq : q ∈ T) (z : G × K) (hz : z ∈ T) :
+      B (F q).1.1 (F z).1.1 = B q.1 z.1 := by
+    have hqt : (E.symm q).1.1 = 0 := onLane _ (by simpa only [E.apply_symm_apply] using hq)
+    have hzt : (E.symm z).1.1 = 0 := onLane _ (by simpa only [E.apply_symm_apply] using hz)
+    have h := congrArg Prod.fst (hP (E.symm q) (E.symm z))
+    change B (E (E.symm q)).1 (E (E.symm z)).1 =
+      φ (detPairing p (E.symm q).1 (E.symm z).1) + HB (F q).1 (F z).1 at h
+    simp only [E.apply_symm_apply,detPairing_apply,hqt,hzt,zero_mul,mul_zero,sub_self,map_zero,zero_add] at h
+    exact h.symm
+  have hRest : HasCover (directionStep R (laneDirections L)) (active R (laneDirections L)) := by
+    rw [hF]
+    exact hRemaining H F hPairs
   have hKAnn : r • k = 0 := Prod.ext (by simp [k]) (hK v.2)
   have hKOrder : p.Coprime (addOrderOf k) :=
     Nat.Coprime.of_dvd_right (addOrderOf_dvd_of_nsmul_eq_zero hKAnn) cop
@@ -151,7 +162,7 @@ theorem cover_product_pure_axis [Finite G] [Finite K] {p r : ℕ}
   apply cover_via_addEquiv E B₀ P Q (fun _ _ => rfl)
   apply cover_with_detecting_lane P hPAlt R hp3 hpOdd k hKOrder hKOdd L hPure hCoupled
     sign ?_ ?_ ?_ ?_ hDetect
-    (primary_direction_cover hr hrOdd R hRAlt (laneDirections L) (laneDirections_neg L sign) hAnn)
+    hRest
   · intro x q hx hq h
     rw [hP] at h
     simpa [R,hx,hq] using h
@@ -168,6 +179,38 @@ theorem cover_product_pure_axis [Finite G] [Finite K] {p r : ℕ}
     have he : φ t = 0 := by simpa [k] using congrArg Prod.fst h
     exact ht (hφ (by simpa only [map_zero] using he))
 
+/-- An isotropic first-factor family has a residual cover by the
+second-prime argument. -/
+theorem cover_product_pure_axis [Finite G] [Finite K] {p r : ℕ}
+    (hp : p.Prime) (hr : r.Prime) (hpOdd : p % 2 = 1) (hrOdd : r % 2 = 1) (cop : p.Coprime r)
+    (hG : ∀ x : G, p • x = 0) (hK : ∀ x : K, r • x = 0)
+    (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
+    (hAltB : ∀ x, B x x = 0) (hAltD : ∀ x, D x x = 0)
+    (u : G) (T : Set (G × K)) (hNeg : ∀ q ∈ T, -q ∈ T)
+    (hIso : ∀ q ∈ T, ∀ w ∈ T, B q.1 w.1 = 0)
+    (v : G × K) (hv : v ∈ T) (hNonzero : B u v.1 ≠ 0) :
+    HasCover (directionStep (productPairing B D) (adjoinSigned (u,0) T))
+      (active (productPairing B D) (adjoinSigned (u,0) T)) := by
+  let : NeZero p := ⟨hp.ne_zero⟩
+  let : NeZero r := ⟨hr.ne_zero⟩
+  let : IsAddCyclic (ZMod p × ZMod r) := AddGroup.isAddCyclic_prod_iff.mpr
+    ⟨inferInstance,inferInstance,by simpa only [Nat.card_zmod] using cop⟩
+  apply cover_product_pure_axis_from_lane hp hr hpOdd hrOdd cop hG hK B D hAltB hAltD
+    u T hNeg v hv hNonzero (fun q hq => hIso q hq v hv)
+  intro H f hPairs
+  let E := productPairing (pullPairing B H.subtype) D
+  apply primary_direction_cover (k := 1) hr hrOdd E
+    (fun x => Prod.ext (hAltB x.1.1) (hAltD x.2)) (f '' T)
+  · rintro _ ⟨q,hq,rfl⟩
+    exact ⟨-q,hNeg q hq,map_neg f q⟩
+  · rintro _ ⟨q,hq,rfl⟩ _ ⟨z,hz,rfl⟩
+    apply Prod.ext
+    · change r ^ 1 • B (f q).1.1 (f z).1.1 = 0
+      simp [hPairs q hq z hz,hIso q hq z hz]
+    · change r ^ 1 • D (f q).2 (f z).2 = 0
+      simpa only [pow_one] using ZModModule.char_nsmul_eq_zero r (D (f q).2 (f z).2)
+
 end NonorthogonalSums
 
+#print axioms NonorthogonalSums.cover_product_pure_axis_from_lane
 #print axioms NonorthogonalSums.cover_product_pure_axis

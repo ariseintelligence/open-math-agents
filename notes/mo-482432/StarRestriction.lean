@@ -2,7 +2,9 @@ import StarLane
 
 namespace NonorthogonalSums
 
-variable {G K C V : Type*} [AddCommGroup G] [AddCommGroup K] [AddCommGroup C] [AddCommGroup V]
+universe v
+
+variable {G C V : Type*} {K : Type v} [AddCommGroup G] [AddCommGroup K] [AddCommGroup C] [AddCommGroup V]
 
 /-- Extend a cover across an additive embedding when a single direction
 detects the entire complement of its image. -/
@@ -47,21 +49,23 @@ theorem cover_extend_by_translation (f : V →+ G) (hf : Function.Injective f)
   rw [← hSet]
   exact coverA.union coverD hDis
 
-/-- A distinguished direction may carry all first-factor interactions
-while remaining orthogonal to the other directions in the second factor.
-On the part where its second component is inactive, that component can
-be removed by the radical quotient. -/
-theorem cover_product_star [Finite G] [Finite K] {p r : ℕ}
-    (hp : p.Prime) (hr : r.Prime) (hpOdd : p % 2 = 1) (hrOdd : r % 2 = 1) (cop : p.Coprime r)
-    (hG : ∀ x : G, p • x = 0) (hK : ∀ x : K, r • x = 0)
-    (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
-    (hAltB : ∀ x, B x x = 0) (hAltD : ∀ x, D x x = 0)
-    (u : G × K) (T : Set (G × K)) (hNeg : ∀ q ∈ T, -q ∈ T)
-    (hIso : ∀ q ∈ T, ∀ w ∈ T, B q.1 w.1 = 0)
+/-- A direction orthogonal to the whole family in the second factor can
+be treated as a pure first-factor direction after restriction and quotient.
+The map on the remaining directions preserves their first components
+and commutes with taking their negatives. -/
+theorem cover_product_from_pure_models [Finite K] {p r : ℕ}
+    (hK : ∀ x : K, r • x = 0) (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
+    (hAltD : ∀ x, D x x = 0) (u : G × K) (T : Set (G × K))
     (hOrth : ∀ q ∈ T, D u.2 q.2 = 0)
-    (v : G × K) (hv : v ∈ T) (hNonzero : B u.1 v.1 ≠ 0) :
+    (hSolve : ∀ (K' : Type v) [AddCommGroup K'] [Finite K'],
+      (∀ x : K', r • x = 0) → ∀ (D' : Pairing K' (ZMod r)), (∀ x, D' x x = 0) →
+      ∀ f : G × K → G × K', (∀ q ∈ T, (f q).1 = q.1) →
+      (∀ q ∈ T, f (-q) = -(f q)) →
+      HasCover (directionStep (productPairing B D') (adjoinSigned (u.1,0) (f '' T)))
+        (active (productPairing B D') (adjoinSigned (u.1,0) (f '' T)))) :
     HasCover (directionStep (productPairing B D) (adjoinSigned u T))
-      (active (productPairing B D) (adjoinSigned u T)) := by
+      (active (productPairing B D) (adjoinSigned u T))
+:= by
   classical
   let P := productPairing B D
   let Q := adjoinSigned u T
@@ -119,24 +123,59 @@ theorem cover_product_star [Finite G] [Finite K] {p r : ℕ}
   let R := productPairing B D''
   apply cover_lift_pairing π (pullPairing P E) R (E ⁻¹' Q) (fun _ _ => rfl)
   rw [hEq]
-  have hSign (x : G × L) (hx : x ∈ S) : -x ∈ S := by
-    change E (-x) ∈ T
-    rw [map_neg]
-    exact hNeg (E x) hx
-  have hSign' : ∀ x ∈ S', -x ∈ S' := by
-    rintro _ ⟨x,hx,rfl⟩
-    exact ⟨-x,hSign x hx,map_neg π x⟩
-  have hIso' : ∀ x ∈ S', ∀ y ∈ S', B x.1 y.1 = 0 := by
-    rintro _ ⟨x,hx,rfl⟩ _ ⟨y,hy,rfl⟩
-    exact hIso (E x) hx (E y) hy
+  let f (q : G × K) : G × K' :=
+    if h : q.2 ∈ L then π (q.1,⟨q.2,h⟩) else (q.1,0)
+  have hF (q : G × K) (hq : q ∈ T) : f q = π (q.1,⟨q.2,hRev q hq⟩) := dif_pos (hRev q hq)
+  have hFst (q : G × K) (hq : q ∈ T) : (f q).1 = q.1 := by
+    rw [hF q hq]
+    rfl
+  have hFNeg (q : G × K) (hq : q ∈ T) : f (-q) = -(f q) := by
+    have hh := hRev q hq
+    have hn : (-q).2 ∈ L := L.neg_mem hh
+    rw [hF q hq]
+    change (if h : (-q).2 ∈ L then π ((-q).1,⟨(-q).2,h⟩) else ((-q).1,0)) =
+      -π (q.1,⟨q.2,hh⟩)
+    rw [dif_pos hn]
+    exact map_neg π (q.1,⟨q.2,hh⟩)
+  have hImg : S' = f '' T := by
+    ext y
+    constructor
+    · rintro ⟨x,hx,rfl⟩
+      refine ⟨E x,hx,?_⟩
+      rw [hF (E x) hx]
+      rfl
+    · rintro ⟨x,hx,rfl⟩
+      exact ⟨(x.1,⟨x.2,hRev x hx⟩),hx,(hF x hx).symm⟩
   have hK' (x : K') : r • x = 0 := by
     obtain ⟨y,rfl⟩ := QuotientAddGroup.mk'_surjective D'.ker x
     change r • ρ y = 0
     rw [← map_nsmul,show r • y = 0 from Subtype.ext (hK y.1),map_zero]
-  let w : G × L := (v.1,⟨v.2,hRev v hv⟩)
-  exact cover_product_pure_axis hp hr hpOdd hrOdd cop hG hK' B D'' hAltB (radicalPairing_alt D' Dalt)
-    u.1 S' hSign' hIso' (π w) ⟨w,hv,rfl⟩ hNonzero
+  rw [hImg]
+  exact hSolve K' hK' D'' (radicalPairing_alt D' Dalt) f hFst hFNeg
+
+theorem cover_product_star [Finite G] [Finite K] {p r : ℕ}
+    (hp : p.Prime) (hr : r.Prime) (hpOdd : p % 2 = 1) (hrOdd : r % 2 = 1) (cop : p.Coprime r)
+    (hG : ∀ x : G, p • x = 0) (hK : ∀ x : K, r • x = 0)
+    (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
+    (hAltB : ∀ x, B x x = 0) (hAltD : ∀ x, D x x = 0)
+    (u : G × K) (T : Set (G × K)) (hNeg : ∀ q ∈ T, -q ∈ T)
+    (hIso : ∀ q ∈ T, ∀ w ∈ T, B q.1 w.1 = 0)
+    (hOrth : ∀ q ∈ T, D u.2 q.2 = 0)
+    (v : G × K) (hv : v ∈ T) (hNonzero : B u.1 v.1 ≠ 0) :
+    HasCover (directionStep (productPairing B D) (adjoinSigned u T))
+      (active (productPairing B D) (adjoinSigned u T)) := by
+  apply cover_product_from_pure_models hK B D hAltD u T hOrth
+  intro K' _ _ hK' D' hAltD' f hFst hFNeg
+  have hSign : ∀ q ∈ f '' T, -q ∈ f '' T := by
+    rintro _ ⟨q,hq,rfl⟩
+    exact ⟨-q,hNeg q hq,hFNeg q hq⟩
+  have hStillIso : ∀ q ∈ f '' T, ∀ z ∈ f '' T, B q.1 z.1 = 0 := by
+    rintro _ ⟨q,hq,rfl⟩ _ ⟨z,hz,rfl⟩
+    simpa only [hFst q hq,hFst z hz] using hIso q hq z hz
+  exact cover_product_pure_axis hp hr hpOdd hrOdd cop hG hK' B D' hAltB hAltD'
+    u.1 (f '' T) hSign hStillIso (f v) ⟨v,hv,rfl⟩ (by simpa only [hFst v hv] using hNonzero)
 
 end NonorthogonalSums
 
+#print axioms NonorthogonalSums.cover_product_from_pure_models
 #print axioms NonorthogonalSums.cover_product_star

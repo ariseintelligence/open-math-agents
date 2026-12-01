@@ -3,6 +3,7 @@ import ExchangeBounds
 import CofactorCount
 import PrimeExchange
 import ModulusDensity
+import ExceptionAsymptotics
 
 -- Step oeis-a338059.R1.H2.R1.H2
 -- Prime recurrence follows the argument in Lemma 4.1 of https://arxiv.org/abs/2609.18054v5.
@@ -1510,6 +1511,184 @@ theorem full_population_lower_at_proper_records {support : Finset ℕ}
     anchorLate free late proper
   exact eventualBound H threshold D F.card dPos dReal finite
 
+open Classical in
+/-- At a high proper record only a small number of late full terms fail the exchange conditions. -/
+theorem exceptional_late_full_count_at_proper_records {support : Finset ℕ}
+    {p q cutoff anchor : ℕ}
+    (primes : ∀ r ∈ support, r.Prime)
+    (pMem : p ∈ support) (qMem : q ∈ support) (hne : q ≠ p)
+    (blocked : ∀ j, cutoff < j → ¬ SupportAllowed support j)
+    (anchorLate : cutoff+1 < anchor) (free : ¬ CoversAt support anchor) :
+    ∃ C : ℝ, 0 < C ∧ ∃ bound : ℕ, ∀ i : ℕ, bound ≤ W (i+3) →
+      (∀ j : ℕ, 0 < j → j < i+3 → ProperAt support j → W j < W (i+3)) →
+      let X := p*W (i+3)
+      (((Finset.Ioc anchor (i+2)).filter fun j => support ⊆ (W j).primeFactors ∧
+        ¬ EnotsWolleyExceptions.GoodSource support X (W j)).card:ℝ) ≤
+      C*(X:ℝ)/(Real.log (Real.log (X:ℝ)))^2 := by
+  obtain ⟨C, Cpos, arithmetic⟩ :=
+    EnotsWolleyExceptions.exceptional_full_values_eventually_le support primes
+  obtain ⟨bound, large⟩ := Filter.eventually_atTop.1 arithmetic
+  refine ⟨C, Cpos, bound, ?_⟩
+  intro i height record
+  let H := W (i+3)
+  let X := p*H
+  let bad := (Finset.Ioc anchor (i+2)).filter fun j => support ⊆ (W j).primeFactors ∧
+    ¬ EnotsWolleyExceptions.GoodSource support X (W j)
+  let integers := (Finset.range X).filter fun k => support ⊆ (k+1).primeFactors ∧
+    ¬ EnotsWolleyExceptions.GoodSource support X (k+1)
+  have enough : bound ≤ X := by
+    apply height.trans
+    change H ≤ p*H
+    have pOne : 1 ≤ p := (primes p pMem).pos
+    simpa only [Nat.one_mul] using Nat.mul_le_mul_right H pOne
+  have positive (j : ℕ) (hj : j ∈ bad) : 0 < j :=
+    Nat.zero_lt_of_lt (Finset.mem_Ioc.mp (Finset.mem_filter.mp hj).1).1
+  have count : bad.card ≤ integers.card := by
+    apply Finset.card_le_card_of_injOn (fun j => W j-1)
+    · intro j hj
+      obtain ⟨jMem, full, notGood⟩ := Finset.mem_filter.mp hj
+      obtain ⟨after, before⟩ := Finset.mem_Ioc.mp jMem
+      have shift : j-3+3 = j := by omega
+      obtain ⟨m, mPos, mLe, mProper, valueBound⟩ :=
+        full_value_bound_after_free (i := j-3) primes pMem qMem hne blocked anchorLate free
+          (by omega) (by rwa [shift])
+      rw [shift] at valueBound
+      have recordBound := record m mPos (by omega) mProper
+      have value : W j < X := valueBound.trans_le
+        (Nat.mul_le_mul_left p recordBound.le)
+      have addBack : W j-1+1 = W j := Nat.sub_add_cancel (W_pos (positive j hj))
+      change W j-1 ∈ integers
+      apply Finset.mem_filter.mpr
+      exact ⟨Finset.mem_range.mpr (by omega), by rw [addBack]; exact ⟨full, notGood⟩⟩
+    · intro j hj k hk eq
+      change W j-1 = W k-1 at eq
+      have left := W_pos (positive j hj)
+      have right := W_pos (positive k hk)
+      exact W_injOn (positive j hj) (positive k hk) (by omega)
+  change (bad.card:ℝ) ≤ _
+  exact (show (bad.card:ℝ) ≤ (integers.card:ℝ) by exact_mod_cast count).trans (large X enough)
+
+open Filter in
+open Classical in
+/-- At high proper records the proportion of early full terms that are late good sources
+can be made at least one minus any positive error. -/
+theorem good_source_population_at_proper_records {support : Finset ℕ}
+    {p q cutoff anchor : ℕ}
+    (primes : ∀ r ∈ support, r.Prime)
+    (pMem : p ∈ support) (qMem : q ∈ support) (hne : q ≠ p)
+    (blocked : ∀ j, cutoff < j → ¬ SupportAllowed support j)
+    (anchorLate : cutoff+1 < anchor) (free : ¬ CoversAt support anchor)
+    {η : ℝ} (ηPos : 0 < η) :
+    ∃ bound : ℕ, ∀ i : ℕ, anchor < i+3 → ProperAt support (i+3) → bound ≤ W (i+3) →
+      (∀ j : ℕ, 0 < j → j < i+3 → ProperAt support j → W j < W (i+3)) →
+      let X := p*W (i+3)
+      (1-η)*(((Finset.Icc 1 (i+2)).filter fun j => support ⊆ (W j).primeFactors).card:ℝ) ≤
+        (((Finset.Ioc anchor (i+2)).filter fun j => support ⊆ (W j).primeFactors ∧
+          EnotsWolleyExceptions.GoodSource support X (W j)).card:ℝ) := by
+  obtain ⟨c, cPos, lowerHeight, lower⟩ :=
+    full_population_lower_at_proper_records primes pMem qMem hne blocked anchorLate free
+  obtain ⟨d, dPos, upperHeight, upper⟩ :=
+    exceptional_late_full_count_at_proper_records primes pMem qMem hne blocked anchorLate free
+  let M := max 1 (max (2*d*(p:ℝ)/(η*c)) (8*(anchor:ℝ)/(η*c)))
+  have tNat : Tendsto (fun H : ℕ => (H:ℝ)) atTop atTop := tendsto_natCast_atTop_atTop
+  have tLog : Tendsto (fun H : ℕ => Real.log (H:ℝ)) atTop atTop :=
+    Real.tendsto_log_atTop.comp tNat
+  have tDouble : Tendsto (fun H : ℕ => Real.log (Real.log (H:ℝ))) atTop atTop :=
+    Real.tendsto_log_atTop.comp tLog
+  have large : ∀ᶠ H : ℕ in atTop, 2 ≤ Real.log (H:ℝ) ∧ M ≤ Real.log (Real.log (H:ℝ)) := by
+    filter_upwards [tendsto_atTop.1 tLog (2:ℝ), tendsto_atTop.1 tDouble M] with H hg hl
+    exact ⟨hg, hl⟩
+  obtain ⟨growthHeight, growth⟩ := eventually_atTop.1 large
+  refine ⟨max lowerHeight (max upperHeight growthHeight), ?_⟩
+  intro i late proper height record
+  let H := W (i+3)
+  let X := p*H
+  let x : ℝ := H
+  let L := Real.log (Real.log x)
+  let LX := Real.log (Real.log (X:ℝ))
+  let F := (Finset.Icc 1 (i+2)).filter fun j => support ⊆ (W j).primeFactors
+  let G := (Finset.Ioc anchor (i+2)).filter fun j => support ⊆ (W j).primeFactors ∧
+    EnotsWolleyExceptions.GoodSource support X (W j)
+  let B := (Finset.Ioc anchor (i+2)).filter fun j => support ⊆ (W j).primeFactors ∧
+    ¬ EnotsWolleyExceptions.GoodSource support X (W j)
+  let early := Finset.Icc 1 anchor
+  obtain ⟨logBig, doubleBig⟩ := growth H ((le_max_right _ _).trans
+    ((le_max_right _ _).trans height))
+  have LPos : 0 < L := by
+    have h : 1 ≤ L := (le_max_left _ _).trans doubleBig
+    linarith
+  have logPos : 0 < Real.log x := by linarith
+  have xPos : 0 < x := by
+    change 0 < (H:ℝ)
+    exact_mod_cast (show 0 < H from W_pos (by omega))
+  have lowerCount : c*x/L ≤ (F.card:ℝ) :=
+    lower i late proper ((le_max_left _ _).trans height) record
+  have upperCount : (B.card:ℝ) ≤ d*(X:ℝ)/LX^2 :=
+    upper i ((le_max_left _ _).trans ((le_max_right _ _).trans height)) record
+  have included : F ⊆ (G ∪ B) ∪ early := by
+    intro j hj
+    obtain ⟨jMem, full⟩ := Finset.mem_filter.mp hj
+    obtain ⟨first, last⟩ := Finset.mem_Icc.mp jMem
+    by_cases h : j ≤ anchor
+    · exact Finset.mem_union_right _ (Finset.mem_Icc.mpr ⟨first, h⟩)
+    · have later := Finset.mem_Ioc.mpr ⟨lt_of_not_ge h, last⟩
+      apply Finset.mem_union_left
+      by_cases good : EnotsWolleyExceptions.GoodSource support X (W j)
+      · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨later, full, good⟩)
+      · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨later, full, good⟩)
+  have count : F.card ≤ G.card+B.card+anchor :=
+    (Finset.card_le_card included).trans
+      ((Finset.card_union_le _ _).trans
+        (Nat.add_le_add (Finset.card_union_le _ _) (by simp [early])))
+  have countReal : (F.card:ℝ) ≤ (G.card:ℝ)+(B.card:ℝ)+(anchor:ℝ) := by exact_mod_cast count
+  have DEN : 0 < η*c := mul_pos ηPos cPos
+  have thresholdEarly : 8*(anchor:ℝ) ≤ L*(η*c) := (div_le_iff₀ DEN).mp
+    ((le_max_right _ _).trans ((le_max_right _ _).trans doubleBig))
+  have thresholdLate : 2*d*(p:ℝ) ≤ L*(η*c) := (div_le_iff₀ DEN).mp
+    ((le_max_left _ _).trans ((le_max_right _ _).trans doubleBig))
+  have lSquare : L^2 ≤ 4*x := by
+    have sqrtPos := Real.sqrt_pos_of_pos xPos
+    have e := Real.log_le_sub_one_of_pos sqrtPos
+    rw [Real.log_sqrt xPos.le] at e
+    have hL := Real.log_le_sub_one_of_pos logPos
+    change L ≤ Real.log x-1 at hL
+    have raw : L ≤ 2*Real.sqrt x := by linarith
+    calc
+      _ ≤ (2*Real.sqrt x)^2 := pow_le_pow_left₀ LPos.le raw 2
+      _ = _ := by rw [mul_pow, Real.sq_sqrt xPos.le]; norm_num
+  have earlySmall : (anchor:ℝ) ≤ (η/2)*(c*x/L) := by
+    calc
+      _ ≤ η*c*L/8 := by linarith only [thresholdEarly]
+      _ ≤ η*c*x/(2*L) := by
+        apply (le_div_iff₀ (by positivity : 0 < 2*L)).mpr
+        have scaled := mul_le_mul_of_nonneg_left lSquare DEN.le
+        nlinarith only [scaled]
+      _ = _ := by ring
+  have Xcast : (X:ℝ) = (p:ℝ)*x := Nat.cast_mul p H
+  have Xbig : x ≤ (X:ℝ) := by
+    have one : 1 ≤ (p:ℝ) := by exact_mod_cast (primes p pMem).pos
+    rw [Xcast]
+    simpa only [one_mul] using mul_le_mul_of_nonneg_right one xPos.le
+  have logRatio : L ≤ LX :=
+    Real.log_le_log logPos (Real.log_le_log xPos Xbig)
+  have lateSmall : (B.card:ℝ) ≤ (η/2)*(c*x/L) := by
+    have cut : d*(p:ℝ) ≤ η*c*L/2 := by linarith only [thresholdLate]
+    calc
+      _ ≤ d*(X:ℝ)/LX^2 := upperCount
+      _ ≤ d*(X:ℝ)/L^2 := div_le_div_of_nonneg_left
+        (by positivity) (by positivity) (pow_le_pow_left₀ LPos.le logRatio 2)
+      _ = (d*(p:ℝ))*x/L^2 := by rw [Xcast]; ring
+      _ ≤ (η*c*L/2)*x/L^2 := div_le_div_of_nonneg_right
+        (mul_le_mul_of_nonneg_right cut xPos.le) (by positivity)
+      _ = _ := by field_simp [LPos.ne']
+  have budget : (B.card:ℝ)+(anchor:ℝ) ≤ η*(F.card:ℝ) := by
+    calc
+      _ ≤ (η/2)*(c*x/L)+(η/2)*(c*x/L) := add_le_add lateSmall earlySmall
+      _ = η*(c*x/L) := by ring
+      _ ≤ _ := mul_le_mul_of_nonneg_left lowerCount ηPos.le
+  change (1-η)*(F.card:ℝ) ≤ (G.card:ℝ)
+  linarith only [countReal, budget]
+
 end EnotsWolleyPrimeRuns
 
 #print axioms EnotsWolleyPrimeRuns.base_coverage_of_finite_entries
@@ -1546,3 +1725,5 @@ end EnotsWolleyPrimeRuns
 
 #print axioms EnotsWolleyPrimeRuns.prime_exchange_from_removed_prime
 #print axioms EnotsWolleyPrimeRuns.full_population_lower_at_proper_records
+#print axioms EnotsWolleyPrimeRuns.exceptional_late_full_count_at_proper_records
+#print axioms EnotsWolleyPrimeRuns.good_source_population_at_proper_records

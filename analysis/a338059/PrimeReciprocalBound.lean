@@ -208,6 +208,76 @@ private theorem sum_prime_reciprocal_sq_le {n : ℕ} (hn : 1 ≤ n) :
     rw [sum_primesLE_next]
     linarith
 
+/-- A finite Euler product bounds reciprocal powers of integers supported on its primes. -/
+theorem sum_supported_reciprocal_powers_le (X : ℕ) {support values : Finset ℕ} {α : ℝ}
+    (negative : α < 0)
+    (prime : ∀ p ∈ support, p.Prime)
+    (valid : ∀ c ∈ values, 0 < c ∧ c ≤ X ∧ c.primeFactors ⊆ support) :
+    (∑ c ∈ values, (c:ℝ)^α) ≤
+      ∏ p : ↥support, (1-((p:ℕ):ℝ)^α)⁻¹ := by
+  classical
+  let exponents (c : ℕ) (p : ↥support) := c.factorization p
+  let q (p : ↥support) : ℝ := ((p:ℕ):ℝ)^α
+  change (∑ c ∈ values, (c:ℝ)^α) ≤ ∏ p : ↥support, (1-q p)⁻¹
+  have product (c : ℕ) (hc : c ∈ values) :
+      (∏ p : ↥support, (p:ℕ)^exponents c p) = c := by
+    change (∏ p : ↥support, (p:ℕ)^c.factorization p) = c
+    rw [← Finset.prod_subtype support (fun _ => Iff.rfl) (fun p => p^c.factorization p)]
+    have same :
+        (∏ p ∈ c.primeFactors, p^c.factorization p) =
+          ∏ p ∈ support, p^c.factorization p := by
+      apply Finset.prod_subset (valid c hc).2.2
+      intro p _ outside
+      have zero : c.factorization p = 0 :=
+        Finsupp.notMem_support_iff.mp (by simpa only [Nat.support_factorization] using outside)
+      simp [zero]
+    exact same.symm.trans (Nat.prod_primeFactors_pow_factorization (valid c hc).1.ne').symm
+  have unique : Set.InjOn exponents (↑values : Set ℕ) := by
+    intro c hc d hd eq
+    rw [← product c hc, ← product d hd, eq]
+  have contained : values.image exponents ⊆
+      Fintype.piFinset (fun _ : ↥support => Finset.range (X+1)) := by
+    intro a ha
+    obtain ⟨c, hc, rfl⟩ := Finset.mem_image.mp ha
+    apply Fintype.mem_piFinset.mpr
+    intro p
+    apply Finset.mem_range.mpr
+    exact (Nat.factorization_lt p (valid c hc).1.ne').trans_le
+      (Nat.le_succ_of_le (valid c hc).2.1)
+  have factors (c : ℕ) (hc : c ∈ values) :
+      (∏ p : ↥support, (q p)^exponents c p) = (c:ℝ)^α := by
+    have term (p : ↥support) :
+        (q p)^exponents c p = (((p:ℕ)^exponents c p:ℕ):ℝ)^α := by
+      rw [Nat.cast_pow]
+      have nonneg : 0 ≤ ((p:ℕ):ℝ) := by positivity
+      change (((p:ℕ):ℝ)^α)^exponents c p = _
+      calc
+        _ = ((p:ℕ):ℝ)^(α*(exponents c p:ℝ)) := by
+          rw [Real.rpow_mul nonneg, Real.rpow_natCast]
+        _ = ((p:ℕ):ℝ)^((exponents c p:ℝ)*α) := by rw [mul_comm]
+        _ = _ := by rw [Real.rpow_mul nonneg, Real.rpow_natCast]
+    simp_rw [term]
+    rw [Real.finsetProd_rpow _ _ (fun p _ => by positivity), ← Nat.cast_prod, product c hc]
+  calc
+    _ = ∑ a ∈ values.image exponents, ∏ p : ↥support, (q p)^a p := by
+      rw [Finset.sum_image unique]
+      exact Finset.sum_congr rfl fun c hc => (factors c hc).symm
+    _ ≤ ∑ a ∈ Fintype.piFinset (fun _ : ↥support => Finset.range (X+1)),
+        ∏ p : ↥support, (q p)^a p :=
+      Finset.sum_le_sum_of_subset_of_nonneg contained (fun _ _ _ => by positivity)
+    _ = ∏ p : ↥support, ∑ i ∈ Finset.range (X+1), (q p)^i := by
+      rw [← Finset.prod_univ_sum]
+    _ ≤ _ := by
+      refine Finset.prod_le_prod (fun _ _ => by positivity) ?_
+      intro p _
+      have greater : 1 < ((p:ℕ):ℝ) := by exact_mod_cast (prime p p.property).one_lt
+      have qLt : q p < 1 := Real.rpow_lt_one_of_one_lt_of_neg greater negative
+      rw [← one_div]
+      apply (le_div_iff₀ (sub_pos.mpr qLt)).mpr
+      rw [geom_sum_mul_neg]
+      have nonneg : 0 ≤ (q p)^(X+1) := by positivity
+      linarith
+
 private theorem neg_log_density_factor_le {p : ℕ} (hp : p.Prime) :
     - Real.log (1-(1:ℝ)/(p:ℝ)) ≤ 1/(p:ℝ)+2/(p:ℝ)^2 := by
   let x := (1:ℝ)/(p:ℝ)
@@ -228,6 +298,30 @@ private theorem neg_log_density_factor_le {p : ℕ} (hp : p.Prime) :
   have b : -Real.log (1-x) ≤ x+2*x^2 := by linarith
   simpa only [x, div_pow, one_pow, mul_one_div] using b
 
+private theorem prime_density_factor_pos {p : ℕ} (hp : p.Prime) : 0 < (1:ℝ)-1/(p:ℝ) := by
+  have pOne : (1:ℝ) < (p:ℝ) := by exact_mod_cast hp.one_lt
+  exact sub_pos.mpr ((div_lt_iff₀ (by linarith : 0 < (p:ℝ))).mpr (by linarith))
+
+private theorem neg_log_prime_density_le {n : ℕ} (hn : 1 ≤ n) :
+    -Real.log (∏ p ∈ Nat.primesLE n, ((1:ℝ)-1/(p:ℝ))) ≤
+      (∑ p ∈ Nat.primesLE n, (1:ℝ)/(p:ℝ))+2 := by
+  have prime (p : ℕ) (hp : p ∈ Nat.primesLE n) : p.Prime := Nat.prime_of_mem_primesLE hp
+  rw [Real.log_prod (fun p hp => (prime_density_factor_pos (prime p hp)).ne'), ← Finset.sum_neg_distrib]
+  calc
+    _ ≤ ∑ p ∈ Nat.primesLE n, ((1:ℝ)/(p:ℝ)+2/(p:ℝ)^2) :=
+      Finset.sum_le_sum fun p hp => neg_log_density_factor_le (prime p hp)
+    _ = (∑ p ∈ Nat.primesLE n, (1:ℝ)/(p:ℝ)) +
+        2*(∑ p ∈ Nat.primesLE n, (1:ℝ)/(p:ℝ)^2) := by
+      rw [Finset.sum_add_distrib, Finset.mul_sum]
+      congr 1
+      apply Finset.sum_congr rfl
+      intro p _
+      ring
+    _ ≤ _ := by
+      have squares := sum_prime_reciprocal_sq_le hn
+      have invNonneg : 0 ≤ (1:ℝ)/(n:ℝ) := by positivity
+      linarith
+
 /-- The small-prime Euler product is bounded below by a positive multiple of the inverse log. -/
 theorem small_prime_density_lower :
     ∃ C : ℝ, 0 < C ∧ ∀ n : ℕ, 2 ≤ n →
@@ -235,35 +329,86 @@ theorem small_prime_density_lower :
   let B := 1 - Real.log (Real.log 2) + Real.log 4 / Real.log 2
   refine ⟨Real.exp (-(B+2)), Real.exp_pos _, ?_⟩
   intro n hn
-  have hPrime (p : ℕ) (hp : p ∈ Nat.primesLE n) : p.Prime := Nat.prime_of_mem_primesLE hp
-  have factorPos (p : ℕ) (hp : p ∈ Nat.primesLE n) : 0 < (1:ℝ)-1/(p:ℝ) := by
-    have pOne : (1:ℝ) < (p:ℝ) := by exact_mod_cast (hPrime p hp).one_lt
-    exact sub_pos.mpr ((div_lt_iff₀ (by linarith : 0 < (p:ℝ))).mpr (by linarith))
   let product := ∏ p ∈ Nat.primesLE n, ((1:ℝ)-1/(p:ℝ))
-  have productPos : 0 < product := Finset.prod_pos factorPos
-  have estimate : -Real.log product ≤ Real.log (Real.log (n:ℝ)) + B+2 := by
-    rw [show Real.log product = ∑ p ∈ Nat.primesLE n, Real.log (1-(1:ℝ)/(p:ℝ)) from
-      Real.log_prod (fun p hp => (factorPos p hp).ne'), ← Finset.sum_neg_distrib]
-    calc
-      _ ≤ ∑ p ∈ Nat.primesLE n, ((1:ℝ)/(p:ℝ)+2/(p:ℝ)^2) :=
-        Finset.sum_le_sum fun p hp => neg_log_density_factor_le (hPrime p hp)
-      _ = (∑ p ∈ Nat.primesLE n, (1:ℝ)/(p:ℝ)) +
-          2*(∑ p ∈ Nat.primesLE n, (1:ℝ)/(p:ℝ)^2) := by
-        rw [Finset.sum_add_distrib, Finset.mul_sum]
-        congr 1
-        apply Finset.sum_congr rfl
-        intro p _
-        ring
-      _ ≤ _ := by
-        have a : (∑ p ∈ Nat.primesLE n, (1:ℝ)/(p:ℝ)) ≤ Real.log (Real.log (n:ℝ)) + B :=
-          sum_prime_reciprocal_le hn
-        have b := sum_prime_reciprocal_sq_le (show 1 ≤ n by omega)
-        have invNonneg : 0 ≤ (1:ℝ)/(n:ℝ) := by positivity
-        linarith
+  have productPos : 0 < product := Finset.prod_pos fun _ hp =>
+    prime_density_factor_pos (Nat.prime_of_mem_primesLE hp)
+  have estimate : -Real.log product ≤ Real.log (Real.log (n:ℝ)) + B+2 :=
+    (neg_log_prime_density_le (by omega)).trans
+      (add_le_add (sum_prime_reciprocal_le hn) le_rfl)
   have finalLog : -(B+2)-Real.log (Real.log (n:ℝ)) ≤ Real.log product := by linarith
   have logPos : 0 < Real.log (n:ℝ) := Real.log_pos (by exact_mod_cast (show 1 < n by omega))
   have final := Real.exp_le_exp.mpr finalLog
   rwa [Real.exp_sub, Real.exp_log logPos, Real.exp_log productPos] at final
+
+/-- The harmonic sum supplies the lower bound for the reciprocal sum over primes. -/
+theorem sum_prime_reciprocal_ge {n : ℕ} (hn : 2 ≤ n) :
+    Real.log (Real.log (n:ℝ))-2 ≤ ∑ p ∈ Nat.primesLE n, (1:ℝ)/(p:ℝ) := by
+  let support := Nat.primesLE n
+  let product := ∏ p ∈ support, ((1:ℝ)-1/(p:ℝ))
+  have valid (c : ℕ) (hc : c ∈ Finset.Icc 1 n) :
+      0 < c ∧ c ≤ n ∧ c.primeFactors ⊆ support := by
+    obtain ⟨pos, le⟩ := Finset.mem_Icc.mp hc
+    refine ⟨pos, le, ?_⟩
+    intro p hp
+    exact Nat.mem_primesLE.mpr
+      ⟨(Nat.le_of_dvd pos (Nat.dvd_of_mem_primeFactors hp)).trans le, Nat.prime_of_mem_primeFactors hp⟩
+  have euler : (∑ c ∈ Finset.Icc 1 n, (1:ℝ)/(c:ℝ)) ≤ product⁻¹ := by
+    have bound := sum_supported_reciprocal_powers_le n (α := -1) (by norm_num)
+      (fun _ => Nat.prime_of_mem_primesLE) valid
+    have expInv (x : ℕ) : (x:ℝ)^(-1:ℝ) = 1/(x:ℝ) := by
+      rw [Real.rpow_neg (by positivity), Real.rpow_one, one_div]
+    simp_rw [expInv] at bound
+    rw [Finset.prod_inv_distrib] at bound
+    have productEq : product = (∏ p : ↥support, ((1:ℝ)-1/((p:ℕ):ℝ))) :=
+      Finset.prod_subtype support (fun _ => Iff.rfl) (fun p => (1:ℝ)-1/(p:ℝ))
+    rw [productEq]
+    exact bound
+  have nOne : 1 < (n:ℝ) := by exact_mod_cast (show 1 < n by omega)
+  have lower : Real.log (n:ℝ) ≤ ∑ c ∈ Finset.Icc 1 n, (1:ℝ)/(c:ℝ) := by
+    calc
+      _ ≤ Real.log ((n+1:ℕ):ℝ) := Real.log_le_log (by linarith) (by exact_mod_cast Nat.le_succ n)
+      _ ≤ (harmonic n:ℝ) := log_add_one_le_harmonic n
+      _ = _ := by simp only [harmonic_eq_sum_Icc, Rat.cast_sum, Rat.cast_inv, Rat.cast_natCast, one_div]
+  have lg : Real.log (Real.log (n:ℝ)) ≤ Real.log product⁻¹ :=
+    Real.log_le_log (Real.log_pos nOne) (lower.trans euler)
+  rw [Real.log_inv] at lg
+  have estimate : -Real.log product ≤ (∑ p ∈ Nat.primesLE n, (1:ℝ)/(p:ℝ))+2 :=
+    neg_log_prime_density_le (by omega)
+  linarith
+
+/-- The reciprocal sum over a prime interval differs from its log-log difference by a uniform constant. -/
+theorem prime_interval_reciprocal_error_bound :
+    ∃ C : ℝ, 0 < C ∧ ∀ y z : ℕ, 2 ≤ y → y ≤ z →
+      |(∑ p ∈ (Finset.Ioc y z).filter Nat.Prime, (1:ℝ)/(p:ℝ)) -
+        (Real.log (Real.log (z:ℝ))-Real.log (Real.log (y:ℝ)))| ≤ C := by
+  let B := 1 - Real.log (Real.log 2) + Real.log 4 / Real.log 2
+  refine ⟨|B|+2, by positivity, ?_⟩
+  intro y z yTwo yz
+  have zTwo : 2 ≤ z := yTwo.trans yz
+  have included : Nat.primesLE y ⊆ Nat.primesLE z := by
+    intro p hp
+    obtain ⟨le, prime⟩ := Nat.mem_primesLE.mp hp
+    exact Nat.mem_primesLE.mpr ⟨le.trans yz, prime⟩
+  have interval : (Finset.Ioc y z).filter Nat.Prime = Nat.primesLE z \ Nat.primesLE y := by
+    ext p
+    simp only [Finset.mem_filter, Finset.mem_Ioc, Finset.mem_sdiff, Nat.mem_primesLE]
+    constructor
+    · rintro ⟨⟨hy, hz⟩, pp⟩
+      exact ⟨⟨hz, pp⟩, fun h => (not_le_of_gt hy) h.1⟩
+    · rintro ⟨⟨hz, pp⟩, h⟩
+      exact ⟨⟨lt_of_not_ge (fun hy => h ⟨hy, pp⟩), hz⟩, pp⟩
+  have split :
+      (∑ p ∈ Nat.primesLE z, (1:ℝ)/(p:ℝ)) =
+        (∑ p ∈ (Finset.Ioc y z).filter Nat.Prime, (1:ℝ)/(p:ℝ)) +
+          ∑ p ∈ Nat.primesLE y, (1:ℝ)/(p:ℝ) := by
+    rw [interval, Finset.sum_sdiff included]
+  have yLower := sum_prime_reciprocal_ge yTwo
+  have zLower := sum_prime_reciprocal_ge zTwo
+  have yUpper : (∑ p ∈ Nat.primesLE y, (1:ℝ)/(p:ℝ)) ≤ Real.log (Real.log (y:ℝ))+B :=
+    sum_prime_reciprocal_le yTwo
+  have zUpper : (∑ p ∈ Nat.primesLE z, (1:ℝ)/(p:ℝ)) ≤ Real.log (Real.log (z:ℝ))+B :=
+    sum_prime_reciprocal_le zTwo
+  exact abs_le.mpr ⟨by linarith [le_abs_self B], by linarith [le_abs_self B]⟩
 
 end EnotsWolleyCofactors
 
@@ -273,3 +418,6 @@ end EnotsWolleyCofactors
 #print axioms EnotsWolleyCofactors.sum_prime_reciprocal_le
 
 #print axioms EnotsWolleyCofactors.small_prime_density_lower
+#print axioms EnotsWolleyCofactors.sum_prime_reciprocal_ge
+#print axioms EnotsWolleyCofactors.prime_interval_reciprocal_error_bound
+#print axioms EnotsWolleyCofactors.sum_supported_reciprocal_powers_le

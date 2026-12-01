@@ -1,5 +1,6 @@
 import PrimeExchange
 import BernoulliFourthMoment
+import PrimeReciprocalBound
 
 namespace EnotsWolleyExceptions
 
@@ -96,68 +97,6 @@ theorem fourth_moment_controls_low_count {items : Finset ℕ} {f : ℕ → ℝ} 
         _ = _ := by ring
     _ ≤ _ := Finset.sum_le_sum_of_subset_of_nonneg subset (fun _ _ _ => by positivity)
 
-private theorem target_part_reciprocal_sum (X : ℕ) {support values : Finset ℕ}
-    (prime : ∀ p ∈ support, p.Prime)
-    (valid : ∀ c ∈ values, 0 < c ∧ c ≤ X ∧ c.primeFactors = support) :
-    (∑ c ∈ values, (c:ℝ)^(-(1/4):ℝ)) ≤
-      ∏ p : ↥support, (1-((p:ℕ):ℝ)^(-(1/4):ℝ))⁻¹ := by
-  classical
-  let α : ℝ := -(1/4)
-  let exponents (c : ℕ) (p : ↥support) := c.factorization p
-  let q (p : ↥support) : ℝ := ((p:ℕ):ℝ)^α
-  change (∑ c ∈ values, (c:ℝ)^α) ≤ ∏ p : ↥support, (1-q p)⁻¹
-  have product (c : ℕ) (hc : c ∈ values) :
-      (∏ p : ↥support, (p:ℕ)^exponents c p) = c := by
-    change (∏ p : ↥support, (p:ℕ)^c.factorization p) = c
-    rw [← Finset.prod_subtype support (fun _ => Iff.rfl) (fun p => p^c.factorization p),
-      ← (valid c hc).2.2]
-    exact (Nat.prod_primeFactors_pow_factorization (valid c hc).1.ne').symm
-  have unique : Set.InjOn exponents (↑values : Set ℕ) := by
-    intro c hc d hd eq
-    rw [← product c hc, ← product d hd, eq]
-  have contained : values.image exponents ⊆
-      Fintype.piFinset (fun _ : ↥support => Finset.range (X+1)) := by
-    intro a ha
-    obtain ⟨c, hc, rfl⟩ := Finset.mem_image.mp ha
-    apply Fintype.mem_piFinset.mpr
-    intro p
-    apply Finset.mem_range.mpr
-    exact (Nat.factorization_lt p (valid c hc).1.ne').trans_le
-      (Nat.le_succ_of_le (valid c hc).2.1)
-  have factors (c : ℕ) (hc : c ∈ values) :
-      (∏ p : ↥support, (q p)^exponents c p) = (c:ℝ)^α := by
-    have term (p : ↥support) :
-        (q p)^exponents c p = (((p:ℕ)^exponents c p:ℕ):ℝ)^α := by
-      rw [Nat.cast_pow]
-      have nonneg : 0 ≤ ((p:ℕ):ℝ) := by positivity
-      change (((p:ℕ):ℝ)^α)^exponents c p = _
-      calc
-        _ = ((p:ℕ):ℝ)^(α*(exponents c p:ℝ)) := by
-          rw [Real.rpow_mul nonneg, Real.rpow_natCast]
-        _ = ((p:ℕ):ℝ)^((exponents c p:ℝ)*α) := by rw [mul_comm]
-        _ = _ := by rw [Real.rpow_mul nonneg, Real.rpow_natCast]
-    simp_rw [term]
-    rw [Real.finsetProd_rpow _ _ (fun p _ => by positivity), ← Nat.cast_prod, product c hc]
-  calc
-    _ = ∑ a ∈ values.image exponents, ∏ p : ↥support, (q p)^a p := by
-      rw [Finset.sum_image unique]
-      exact Finset.sum_congr rfl fun c hc => (factors c hc).symm
-    _ ≤ ∑ a ∈ Fintype.piFinset (fun _ : ↥support => Finset.range (X+1)),
-        ∏ p : ↥support, (q p)^a p :=
-      Finset.sum_le_sum_of_subset_of_nonneg contained (fun _ _ _ => by positivity)
-    _ = ∏ p : ↥support, ∑ i ∈ Finset.range (X+1), (q p)^i := by
-      rw [← Finset.prod_univ_sum]
-    _ ≤ _ := by
-      refine Finset.prod_le_prod (fun _ _ => by positivity) ?_
-      intro p _
-      have greater : 1 < ((p:ℕ):ℝ) := by exact_mod_cast (prime p p.property).one_lt
-      have qLt : q p < 1 := Real.rpow_lt_one_of_one_lt_of_neg greater (by norm_num [α])
-      rw [← one_div]
-      apply (le_div_iff₀ (sub_pos.mpr qLt)).mpr
-      rw [geom_sum_mul_neg]
-      have nonneg : 0 ≤ (q p)^(X+1) := by positivity
-      linarith
-
 open Classical in
 /-- A fixed prime support has a uniform bound on the integers with a large target part. -/
 theorem large_target_part_count_le (X : ℕ) {support : Finset ℕ} {K : ℝ} (Kpos : 0 < K)
@@ -205,7 +144,8 @@ theorem large_target_part_count_le (X : ℕ) {support : Finset ℕ} {K : ℝ} (K
           (mul_le_mul_of_nonneg_left order (by positivity)) (by positivity)
     _ = ((X:ℝ)*K^(-(3/4):ℝ))*(∑ c ∈ values, (c:ℝ)^(-(1/4):ℝ)) := by
       rw [Finset.mul_sum]
-    _ ≤ _ := mul_le_mul_of_nonneg_left (target_part_reciprocal_sum X prime valid) (by positivity)
+    _ ≤ _ := mul_le_mul_of_nonneg_left (EnotsWolleyCofactors.sum_supported_reciprocal_powers_le X (by norm_num) prime
+      (fun c hc => ⟨(valid c hc).1, (valid c hc).2.1, (valid c hc).2.2.le⟩)) (by positivity)
 
 open Classical in
 /-- A finite exceptional-count bound in terms of the reciprocal sum of the test primes. -/

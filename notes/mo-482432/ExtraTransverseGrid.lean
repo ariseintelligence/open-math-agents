@@ -2,12 +2,21 @@ import PureLeafGrid
 
 namespace NonorthogonalSums
 
+/-- Add both signs of each direction in the extra family. -/
+def adjoinSignedFamily {X : Type*} [AddCommGroup X] (W Q : Set X) : Set X :=
+  Q ∪ (W ∪ Neg.neg '' W)
+
+theorem adjoinSignedFamily_singleton {X : Type*} [AddCommGroup X] (w : X) (Q : Set X) :
+    adjoinSignedFamily {w} Q = adjoinSigned w Q := by
+  ext x
+  simp [adjoinSignedFamily,adjoinSigned,Set.mem_ofPred_eq,Set.image_singleton]
+  tauto
 set_option maxHeartbeats 1800000 in
 /-- A second transverse direction can absorb the missing middle-row
 points. Its translated partners occupy at most one position per row,
 and the original grid cover can avoid them when their transverse
 coordinate is outside the two neighboring rows. -/
-theorem cover_grid_with_extra_transverse_direction {p : ℕ} [NeZero p]
+theorem cover_grid_with_extra_transverse_family {p : ℕ} [NeZero p]
     (pOdd : p % 2 = 1) (pLarge : 2 < p)
     {H C : Type*} [AddCommGroup H] [AddCommGroup C]
     (B : Pairing (Grid p × H) C) (alt : ∀ x,B x x = 0)
@@ -20,23 +29,32 @@ theorem cover_grid_with_extra_transverse_direction {p : ℕ} [NeZero p]
     (testV : ∀ h,(∀ x,B ((x,0),h) ((0,1),k) ≠ 0) ∨
       ∃ a,∀ x,B ((x,0),h) ((0,1),k) = 0 ↔ x = a)
     (tailCover : HasCover (directionStep D (Prod.snd '' T)) (active D (Prod.snd '' T)))
-    (w : Grid p × H) (hwo : w.1.2 ≠ 0) (hwl : w.1.2 ≠ -1) (hwh : w.1.2 ≠ 1) :
-    HasCover (directionStep B (adjoinSigned w (adjoinSigned ((1,0),0) (adjoinSigned ((0,1),k) T))))
-      (active B (adjoinSigned w (adjoinSigned ((1,0),0) (adjoinSigned ((0,1),k) T)))) := by
+    (W : Set (Grid p × H))
+    (outer : ∀ w ∈ W,w.1.2 ≠ 0 ∧ w.1.2 ≠ -1 ∧ w.1.2 ≠ 1)
+    (distinct : Set.InjOn (fun w : Grid p × H => w.1.2) W) :
+    HasCover (directionStep B (adjoinSignedFamily W (adjoinSigned ((1,0),0) (adjoinSigned ((0,1),k) T))))
+      (active B (adjoinSignedFamily W (adjoinSigned ((1,0),0) (adjoinSigned ((0,1),k) T)))) := by
   classical
   let U : Grid p × H := ((1,0),0)
   let V : Grid p × H := ((0,1),k)
   let Q := adjoinSigned U (adjoinSigned V T)
-  let Q' := adjoinSigned w Q
+  let Q' := adjoinSignedFamily W Q
   let R := directionStep B Q'
-  let A : Set (Grid p × H) := {x | x ∉ active B Q ∧ B x w ≠ 0}
-  let shift (x : Grid p × H) := x + w
+  let A : Set (Grid p × H) := {x | x ∉ active B Q ∧ ∃ w ∈ W,B x w ≠ 0}
+  let move (x : Grid p × H) : Grid p × H :=
+    if h : x ∈ A then Classical.choose h.2 else 0
+  have hMove (x : Grid p × H) (hx : x ∈ A) : move x ∈ W ∧ B x (move x) ≠ 0 := by
+    simpa only [move,dif_pos hx] using Classical.choose_spec hx.2
+  let shift (x : Grid p × H) := x + move x
   let holes := shift '' A
   have uQ : U ∈ Q := Or.inr (Or.inl rfl)
   have vQ : V ∈ Q := Or.inl (Or.inr (Or.inl rfl))
-  have wQ : w ∈ Q' := Or.inr (Or.inl rfl)
-  have negQ' : ∀ q ∈ Q',-q ∈ Q' := adjoinSigned_neg _ _
-    (adjoinSigned_neg _ _ (adjoinSigned_neg _ _ negT))
+  have negQ : ∀ q ∈ Q,-q ∈ Q := adjoinSigned_neg _ _ (adjoinSigned_neg _ _ negT)
+  have negQ' : ∀ q ∈ Q',-q ∈ Q' := by
+    rintro q (hq | hq | ⟨w,hw,rfl⟩)
+    · exact Or.inl (negQ _ hq)
+    · exact Or.inr (Or.inr ⟨q,hq,rfl⟩)
+    · exact Or.inr (Or.inl (by simpa only [neg_neg] using hw))
   have atZero (x : Grid p × H) (hx : x ∈ A) : x.1.2 = 0 := by
     by_contra h
     exact hx.1 ⟨U,uQ,testU _ _ _ h⟩
@@ -53,15 +71,25 @@ theorem cover_grid_with_extra_transverse_direction {p : ℕ} [NeZero p]
     · exact (h x.1.1 hxV).elim
     · have hf : x.1.1 = y.1.1 := ((ha x.1.1).mp hxV).trans ((ha y.1.1).mp hyV).symm
       exact Prod.ext (Prod.ext hf ((atZero _ hx).trans (atZero _ hy).symm)) hxy
+  have shiftY (x : Grid p × H) (hx : x ∈ A) : (shift x).1.2 = (move x).1.2 := by
+    simp only [shift,Prod.fst_add,Prod.snd_add,atZero x hx,zero_add]
   have holeRows (x : Grid p × H) (hx : x ∈ holes) :
       x.1.2 ≠ 0 ∧ x.1.2 ≠ -1 ∧ x.1.2 ≠ 1 := by
     obtain ⟨y,hy,rfl⟩ := hx
-    simpa only [shift,Prod.fst_add,Prod.snd_add,atZero y hy,zero_add] using ⟨hwo,hwl,hwh⟩
+    rw [shiftY y hy]
+    exact outer _ (hMove y hy).1
+  have source_eq (x : Grid p × H) (hx : x ∈ A) (y : Grid p × H) (hy : y ∈ A)
+      (hyCoord : (shift x).1.2 = (shift y).1.2) (hs : (shift x).2 = (shift y).2) : x = y := by
+    have hSame := distinct (hMove x hx).1 (hMove y hy).1
+      ((shiftY x hx).symm.trans (hyCoord.trans (shiftY y hy)))
+    change x.2+(move x).2 = y.2+(move y).2 at hs
+    rw [hSame] at hs
+    exact sameRoot x hx y hy (add_right_cancel hs)
   have oneHole (x : Grid p × H) (hx : x ∈ holes) (y : Grid p × H) (hy : y ∈ holes)
-      (_ : x.1.2 = y.1.2) (he : x.2 = y.2) : x = y := by
+      (hyCoord : x.1.2 = y.1.2) (he : x.2 = y.2) : x = y := by
     obtain ⟨a,ha,rfl⟩ := hx
     obtain ⟨b,hb,rfl⟩ := hy
-    exact congrArg shift (sameRoot _ ha _ hb (add_right_cancel he))
+    exact congrArg shift (source_eq a ha b hb hyCoord he)
   have old := cover_pure_leaf_grid_avoiding pOdd pLarge B alt D k T negT lane tailTest zeroU
     testU testV tailCover holes holeRows oneHole
   have old' : HasCover R (active B Q \ holes) := old.mono_rel (by
@@ -71,10 +99,11 @@ theorem cover_grid_with_extra_transverse_direction {p : ℕ} [NeZero p]
     Set.disjoint_left.mpr (fun x hx hy => (holeRows x hy).1 (atZero x hx))
   have new : HasCover R (A ∪ holes) := by
     have hJoin (x : Grid p × H) (hx : x ∈ A) : R x (shift x) :=
-      ⟨w,wQ,hx.2,rfl⟩
+      ⟨move x,Or.inr (Or.inl (hMove x hx).1),(hMove x hx).2,rfl⟩
     have hs : Disjoint (id '' A) (shift '' A) := by simpa only [Set.image_id] using hSep
     simpa only [Set.image_id] using HasCover.of_swap_images R A id shift Function.injective_id
-      (fun x _ y _ he => add_right_cancel he) hs hJoin
+      (fun x hx y hy he => source_eq x hx y hy
+        (congrArg (fun v : Grid p × H => v.1.2) he) (congrArg Prod.snd he)) hs hJoin
       (fun x hx => directionStep_symm alt negQ' (hJoin x hx))
   have activeHoles (x : Grid p × H) (hx : x ∈ holes) : x ∈ active B Q :=
     ⟨U,uQ,testU _ _ _ (holeRows x hx).1⟩
@@ -87,13 +116,14 @@ theorem cover_grid_with_extra_transverse_direction {p : ℕ} [NeZero p]
         · exact Or.inr (Or.inr hh)
         · exact Or.inl ⟨h,hh⟩
       obtain ⟨q,hq,hn⟩ := hx
-      rcases hq with hq | he | he
+      rcases hq with hq | hq | ⟨w,hw,rfl⟩
       · exact (h ⟨q,hq,hn⟩).elim
-      · exact Or.inr (Or.inl ⟨h,by rwa [he] at hn⟩)
-      · exact Or.inr (Or.inl ⟨h,by rwa [he,map_neg,neg_ne_zero] at hn⟩)
+      · exact Or.inr (Or.inl ⟨h,q,hq,hn⟩)
+      · exact Or.inr (Or.inl ⟨h,w,hw,by simpa only [map_neg,neg_ne_zero] using hn⟩)
     · rintro (⟨⟨q,hq,hn⟩,_⟩ | hx | hx)
       · exact ⟨q,Or.inl hq,hn⟩
-      · exact ⟨w,wQ,hx.2⟩
+      · obtain ⟨w,hw,hn⟩ := hx.2
+        exact ⟨w,Or.inr (Or.inl hw),hn⟩
       · obtain ⟨q,hq,hn⟩ := activeHoles x hx
         exact ⟨q,Or.inl hq,hn⟩
   have hDis : Disjoint (active B Q \ holes) (A ∪ holes) := by
@@ -105,6 +135,33 @@ theorem cover_grid_with_extra_transverse_direction {p : ℕ} [NeZero p]
   rw [hAll]
   exact old'.union new hDis
 
+set_option maxHeartbeats 1000000 in
+theorem cover_grid_with_extra_transverse_direction {p : ℕ} [NeZero p]
+    (pOdd : p % 2 = 1) (pLarge : 2 < p)
+    {H C : Type*} [AddCommGroup H] [AddCommGroup C]
+    (B : Pairing (Grid p × H) C) (alt : ∀ x,B x x = 0)
+    (D : Pairing H C) (k : H) (T : Set (Grid p × H))
+    (negT : ∀ q ∈ T,-q ∈ T)
+    (lane : ∀ q ∈ T,q.1.2 = 0)
+    (tailTest : ∀ x h q,q ∈ T → B ((x,0),h) q = D h q.2)
+    (zeroU : ∀ x h,B ((x,0),h) ((1,0),0) = 0)
+    (testU : ∀ x y h,y ≠ 0 → B ((x,y),h) ((1,0),0) ≠ 0)
+    (testV : ∀ h,(∀ x,B ((x,0),h) ((0,1),k) ≠ 0) ∨
+      ∃ a,∀ x,B ((x,0),h) ((0,1),k) = 0 ↔ x = a)
+    (tailCover : HasCover (directionStep D (Prod.snd '' T)) (active D (Prod.snd '' T)))
+    (w : Grid p × H) (hwo : w.1.2 ≠ 0) (hwl : w.1.2 ≠ -1) (hwh : w.1.2 ≠ 1) :
+    HasCover (directionStep B (adjoinSigned w (adjoinSigned ((1,0),0) (adjoinSigned ((0,1),k) T))))
+      (active B (adjoinSigned w (adjoinSigned ((1,0),0) (adjoinSigned ((0,1),k) T)))) := by
+  have hOuter : ∀ q ∈ ({w} : Set (Grid p × H)),q.1.2 ≠ 0 ∧ q.1.2 ≠ -1 ∧ q.1.2 ≠ 1 := by
+    intro q hq
+    rw [Set.mem_singleton_iff.mp hq]
+    exact ⟨hwo,hwl,hwh⟩
+  have hDis : Set.InjOn (fun q : Grid p × H => q.1.2) ({w} : Set (Grid p × H)) := by
+    intro a ha c hc _
+    exact (Set.mem_singleton_iff.mp ha).trans (Set.mem_singleton_iff.mp hc).symm
+  simpa only [adjoinSignedFamily_singleton] using cover_grid_with_extra_transverse_family
+    pOdd pLarge B alt D k T negT lane tailTest zeroU testU testV tailCover {w} hOuter hDis
 end NonorthogonalSums
 
+#print axioms NonorthogonalSums.cover_grid_with_extra_transverse_family
 #print axioms NonorthogonalSums.cover_grid_with_extra_transverse_direction

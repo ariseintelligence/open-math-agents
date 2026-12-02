@@ -20,24 +20,44 @@ private theorem adjoinSigned_optional_comm {W : Type*} [AddCommGroup W]
     change (x ∈ T ∨ x = q ∨ x = -q) ∨ x = u ∨ x = -u ↔
       (x ∈ T ∨ x = u ∨ x = -u) ∨ x = q ∨ x = -q
     tauto
+theorem preimage_signed_family_equiv {J W : Type*} [AddCommGroup J] [AddCommGroup W]
+    (e : J ≃+ W) (X Y : Set W) :
+    e ⁻¹' adjoinSignedFamily X Y = adjoinSignedFamily (e ⁻¹' X) (e ⁻¹' Y) := by
+  ext x
+  constructor
+  · rintro (h | h | ⟨q,hq,he⟩)
+    · exact Or.inl h
+    · exact Or.inr (Or.inl h)
+    · refine Or.inr (Or.inr ⟨e.symm q,?_ ,?_⟩)
+      · change e (e.symm q) ∈ X
+        rw [e.apply_symm_apply]
+        exact hq
+      · apply e.injective
+        rw [map_neg,e.apply_symm_apply]
+        exact he
+  · rintro (h | h | ⟨q,hq,rfl⟩)
+    · exact Or.inl h
+    · exact Or.inr (Or.inl h)
+    · exact Or.inr (Or.inr ⟨e q,hq,(map_neg e q).symm⟩)
 set_option maxHeartbeats 2000000 in
 /-- Split off the plane determined by a pure leaf and its neighbor.
 The remaining directions have zero transverse coordinate, and their
 pairings are unchanged on the orthogonal complement. -/
-theorem cover_product_pure_leaf_optional_direction [Finite G] [Finite K] {p r : ℕ}
+theorem cover_product_pure_leaf_transverse_family [Finite G] [Finite K] {p r : ℕ}
     (hp : p.Prime) (hpOdd : p % 2 = 1) (hG : ∀ x : G,p • x = 0)
     (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
     (hAltB : ∀ x,B x x = 0) (hAltD : ∀ x,D x x = 0)
     (u : G) (v : G × K) (T : Set (G × K)) (negT : ∀ q ∈ T,-q ∈ T)
     (hPair : B u v.1 ≠ 0) (hLeaf : ∀ q ∈ T,B q.1 u = 0)
-    (w : Option (G × K))
-    (hExtra : ∀ q,w = some q → B u q.1 ≠ 0 ∧ B u q.1 ≠ B u v.1 ∧ B u q.1 ≠ -(B u v.1))
+    (W : Set (G × K))
+    (hExtra : ∀ q ∈ W,B u q.1 ≠ 0 ∧ B u q.1 ≠ B u v.1 ∧ B u q.1 ≠ -(B u v.1))
+    (hDistinct : Set.InjOn (fun q : G × K => B u q.1) W)
     (rest : ∀ (L : AddSubgroup G) (f : (G × K) →+ (L × K)),
       (∀ q ∈ T,∀ z ∈ T, B (f q).1.1 (f z).1.1 = B q.1 z.1) →
       HasCover (directionStep (productPairing (pullPairing B L.subtype) D) (f '' T))
         (active (productPairing (pullPairing B L.subtype) D) (f '' T))) :
-    HasCover (directionStep (productPairing B D) (adjoinOptionalSigned w (adjoinSigned (u,0) (adjoinSigned v T))))
-      (active (productPairing B D) (adjoinOptionalSigned w (adjoinSigned (u,0) (adjoinSigned v T)))) := by
+    HasCover (directionStep (productPairing B D) (adjoinSignedFamily W (adjoinSigned (u,0) (adjoinSigned v T))))
+      (active (productPairing B D) (adjoinSignedFamily W (adjoinSigned (u,0) (adjoinSigned v T)))) := by
   let : NeZero p := ⟨hp.ne_zero⟩
   have pLarge : 2 < p := by have h := hp.two_le; omega
   have hOrd : addOrderOf (B u v.1) = p := by
@@ -122,48 +142,67 @@ theorem cover_product_pure_leaf_optional_direction [Finite G] [Finite K] {p r : 
       intro x hq
       rw [hProbe] at hq
       exact hz (congrArg Prod.snd hq)
-  have hOptional : E ⁻¹' adjoinOptionalSigned w (adjoinSigned (u,0) (adjoinSigned v T)) =
-      adjoinOptionalSigned (w.map E.symm) (adjoinSigned U (adjoinSigned V T')) := by
-    cases w with
-    | none => exact hQ
-    | some z =>
-      change E ⁻¹' adjoinSigned z (adjoinSigned (u,0) (adjoinSigned v T)) = _
-      rw [preimage_adjoinSigned_equiv,hQ]
-      rfl
+  have hColumn (x : Grid p × (L × K)) : (P' U x).1 = φ x.1.2 := by
+    rw [hP]
+    simp [U]
+  have hValue (x : Grid p × (L × K)) : B u (E x).1 = φ x.1.2 := by
+    calc
+      _ = (P' U x).1 := by
+        change B u (E x).1 = B (E U).1 (E x).1
+        rw [hE₁]
+      _ = _ := hColumn x
+  have hAxisValue : B u v.1 = φ (1 : ZMod p) := by
+    simpa only [hE₂] using hValue V
+  have hOuter (x : Grid p × (L × K)) (hx : x ∈ E ⁻¹' W) :
+      x.1.2 ≠ 0 ∧ x.1.2 ≠ -1 ∧ x.1.2 ≠ 1 := by
+    obtain ⟨h0,h1,hn⟩ := hExtra (E x) hx
+    exact ⟨fun h => h0 ((hValue x).trans ((congrArg φ h).trans (map_zero φ))),
+      fun h => hn ((hValue x).trans ((congrArg φ h).trans
+        ((map_neg φ 1).trans (congrArg Neg.neg hAxisValue.symm)))),
+      fun h => h1 ((hValue x).trans ((congrArg φ h).trans hAxisValue.symm))⟩
+  have hInj : Set.InjOn (fun x : Grid p × (L × K) => x.1.2) (E ⁻¹' W) := by
+    intro a ha b hb he
+    apply E.injective
+    exact hDistinct ha hb ((hValue a).trans ((congrArg φ he).trans (hValue b).symm))
   have hAltP : ∀ x,P' x x = 0 := fun x => Prod.ext (hAltB (E x).1) (hAltD (E x).2)
-  apply cover_via_addEquiv E P P' (adjoinOptionalSigned w (adjoinSigned (u,0) (adjoinSigned v T)))
-    (fun _ _ => rfl)
-  rw [hOptional]
+  apply cover_via_addEquiv E P P'
+    (adjoinSignedFamily W (adjoinSigned (u,0) (adjoinSigned v T))) (fun _ _ => rfl)
+  rw [preimage_signed_family_equiv,hQ]
+  exact cover_grid_with_extra_transverse_family hpOdd pLarge P' hAltP R k T' hNeg hLane
+    middle zeroU testU testV hRest (E ⁻¹' W) hOuter hInj
+
+set_option maxHeartbeats 1000000 in
+theorem cover_product_pure_leaf_optional_direction [Finite G] [Finite K] {p r : ℕ}
+    (hp : p.Prime) (hpOdd : p % 2 = 1) (hG : ∀ x : G,p • x = 0)
+    (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
+    (hAltB : ∀ x,B x x = 0) (hAltD : ∀ x,D x x = 0)
+    (u : G) (v : G × K) (T : Set (G × K)) (negT : ∀ q ∈ T,-q ∈ T)
+    (hPair : B u v.1 ≠ 0) (hLeaf : ∀ q ∈ T,B q.1 u = 0)
+    (w : Option (G × K))
+    (hExtra : ∀ q,w = some q → B u q.1 ≠ 0 ∧ B u q.1 ≠ B u v.1 ∧ B u q.1 ≠ -(B u v.1))
+    (rest : ∀ (L : AddSubgroup G) (f : (G × K) →+ (L × K)),
+      (∀ q ∈ T,∀ z ∈ T, B (f q).1.1 (f z).1.1 = B q.1 z.1) →
+      HasCover (directionStep (productPairing (pullPairing B L.subtype) D) (f '' T))
+        (active (productPairing (pullPairing B L.subtype) D) (f '' T))) :
+    HasCover (directionStep (productPairing B D) (adjoinOptionalSigned w (adjoinSigned (u,0) (adjoinSigned v T))))
+      (active (productPairing B D) (adjoinOptionalSigned w (adjoinSigned (u,0) (adjoinSigned v T)))) := by
   cases w with
   | none =>
-    exact cover_pure_leaf_grid hpOdd pLarge P' hAltP R k T' hNeg hLane middle zeroU testU testV hRest
-  | some w =>
-    let W := E.symm w
-    have hColumn (x : Grid p × (L × K)) : (P' U x).1 = φ x.1.2 := by
-      rw [hP]
-      simp [U]
-    have hValue : B u w.1 = φ W.1.2 := by
-      calc
-        _ = (P' U W).1 := by
-          change B u w.1 = B (E U).1 (E W).1
-          rw [hE₁,E.apply_symm_apply]
-        _ = _ := hColumn W
-    have hAxisValue : B u v.1 = φ (1 : ZMod p) := by
-      calc
-        _ = (P' U V).1 := by
-          change B u v.1 = B (E U).1 (E V).1
-          rw [hE₁,hE₂]
-        _ = _ := hColumn V
-    obtain ⟨h0,h1,hn⟩ := hExtra w rfl
-    have h0' : W.1.2 ≠ 0 :=
-      fun h => h0 (hValue.trans ((congrArg φ h).trans (map_zero φ)))
-    have h1' : W.1.2 ≠ 1 :=
-      fun h => h1 (hValue.trans ((congrArg φ h).trans hAxisValue.symm))
-    have hn' : W.1.2 ≠ -1 := fun h =>
-      hn (hValue.trans ((congrArg φ h).trans ((map_neg φ 1).trans (congrArg Neg.neg hAxisValue.symm))))
-    exact cover_grid_with_extra_transverse_direction hpOdd pLarge P' hAltP R k T' hNeg hLane
-      middle zeroU testU testV hRest W h0' hn' h1'
-
+    have h := cover_product_pure_leaf_transverse_family hp hpOdd hG B D hAltB hAltD u v T negT
+      hPair hLeaf ∅ (by simp) (by simp [Set.InjOn]) rest
+    simpa [adjoinOptionalSigned,adjoinSignedFamily] using h
+  | some z =>
+    have hOuter : ∀ q ∈ ({z} : Set (G × K)),
+        B u q.1 ≠ 0 ∧ B u q.1 ≠ B u v.1 ∧ B u q.1 ≠ -(B u v.1) := by
+      intro q hq
+      rw [Set.mem_singleton_iff.mp hq]
+      exact hExtra z rfl
+    have hInj : Set.InjOn (fun q : G × K => B u q.1) ({z} : Set (G × K)) := by
+      intro a ha b hb _
+      exact (Set.mem_singleton_iff.mp ha).trans (Set.mem_singleton_iff.mp hb).symm
+    have h := cover_product_pure_leaf_transverse_family hp hpOdd hG B D hAltB hAltD u v T negT
+      hPair hLeaf {z} hOuter hInj rest
+    simpa only [adjoinOptionalSigned,Option.elim_some,adjoinSignedFamily_singleton] using h
 set_option maxHeartbeats 1000000 in
 theorem cover_product_pure_leaf_projection [Finite G] [Finite K] {p r : ℕ}
     (hp : p.Prime) (hpOdd : p % 2 = 1) (hG : ∀ x : G,p • x = 0)
@@ -285,7 +324,7 @@ theorem cover_product_with_isolated_leaf [Finite G] [Finite K] {p r l : ℕ}
     u v q hl hPair hLeaf hV hOrth none (by simp) (by simp)
 open OMA.S_mo_482432
 
-private theorem signed_image_indexed {J W : Type*} [Fintype J] [AddCommGroup W]
+theorem signed_image_indexed {J W : Type*} [Fintype J] [AddCommGroup W]
     [DecidableEq W] (q : J → W) :
     signedDirectionsOfFinset (Finset.univ.image q) = indexedSignedDirections q := by
   ext x
@@ -446,6 +485,7 @@ theorem mo_482432_two_prime_with_two_distinct_neighbors {p r l n : ℕ}
     (some w) hQ hPair hLeaf (fun z hz => (Option.some.inj hz) ▸ hExtra) hSecond detect
 end NonorthogonalSums
 
+#print axioms NonorthogonalSums.cover_product_pure_leaf_transverse_family
 #print axioms NonorthogonalSums.cover_product_pure_leaf_optional_direction
 #print axioms NonorthogonalSums.cover_product_pure_leaf_projection
 #print axioms NonorthogonalSums.cover_product_with_optional_second_neighbor

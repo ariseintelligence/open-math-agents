@@ -1,0 +1,220 @@
+import PureLeafReduction
+import SecondSupportBasis
+
+namespace NonorthogonalSums
+
+private theorem adjoinSigned_family_comm {X : Type*} [AddCommGroup X]
+    (u : X) (W Q : Set X) :
+    adjoinSigned u (adjoinSignedFamily W Q) = adjoinSignedFamily W (adjoinSigned u Q) := by
+  ext x
+  change (x ∈ Q ∨ x ∈ W ∨ x ∈ Neg.neg '' W) ∨ x = u ∨ x = -u ↔
+    (x ∈ Q ∨ x = u ∨ x = -u) ∨ x ∈ W ∨ x ∈ Neg.neg '' W
+  tauto
+
+private theorem image_signed_family_of_neg {X Y : Type*} [AddCommGroup X] [AddCommGroup Y]
+    (f : X → Y) (W Q : Set X) (hNeg : ∀ w ∈ W,f (-w) = -(f w)) :
+    f '' adjoinSignedFamily W Q = adjoinSignedFamily (f '' W) (f '' Q) := by
+  have hImage : f '' (Neg.neg '' W) = Neg.neg '' (f '' W) := by
+    ext x
+    constructor
+    · rintro ⟨_,⟨w,hw,rfl⟩,he⟩
+      exact ⟨f w,⟨w,hw,rfl⟩,(hNeg w hw).symm.trans he⟩
+    · rintro ⟨_,⟨w,hw,rfl⟩,he⟩
+      exact ⟨-w,⟨w,hw,rfl⟩,(hNeg w hw).trans he⟩
+  simp only [adjoinSignedFamily,Set.image_union,hImage]
+
+universe u v
+
+variable {G : Type u} {K : Type v} [AddCommGroup G] [AddCommGroup K]
+
+set_option maxHeartbeats 1300000 in
+/-- If only the listed neighbors pair with the pure direction, and
+their first-prime pairing values are distinct with no extra neighbor
+having the chosen axis value or its negative, remove all of them. -/
+theorem cover_product_with_distinct_neighbors [Finite G] [Finite K] {p r l : ℕ}
+    (hp : p.Prime) (hr : r.Prime) (cop : p.Coprime r) (hpo : p % 2 = 1) (hro : r % 2 = 1)
+    (hG : ∀ x : G,p • x = 0) (hK : ∀ y : K,r • y = 0)
+    (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
+    (hAltB : ∀ x,B x x = 0) (hAltD : ∀ x,D x x = 0)
+    (u v : G × K) (q : Fin l → G × K) (hl : l ≤ 4)
+    (hPair : B u.1 v.1 ≠ 0) (tailOrth : ∀ i,B (q i).1 u.1 = 0)
+    (hV : D u.2 v.2 = 0) (hOrth : ∀ i,D u.2 (q i).2 = 0)
+    (W : Set (G × K))
+    (outer : ∀ a ∈ W,B u.1 a.1 ≠ 0 ∧ B u.1 a.1 ≠ B u.1 v.1 ∧ B u.1 a.1 ≠ -(B u.1 v.1))
+    (distinct : Set.InjOn (fun a : G × K => B u.1 a.1) W)
+    (orthW : ∀ a ∈ W,D u.2 a.2 = 0) :
+    HasCover (directionStep (productPairing B D)
+      (adjoinSignedFamily W (adjoinSigned u (adjoinSigned v (indexedSignedDirections q)))))
+      (active (productPairing B D)
+        (adjoinSignedFamily W (adjoinSigned u (adjoinSigned v (indexedSignedDirections q))))) := by
+  let T := indexedSignedDirections q
+  let Q₀ := adjoinSigned v T
+  let Q := adjoinSignedFamily W Q₀
+  have vQ : v ∈ Q := Or.inl (Or.inr (Or.inl rfl))
+  have qQ (i : Fin l) : q i ∈ Q := Or.inl (Or.inl ⟨i,Or.inl rfl⟩)
+  have hNegT : ∀ a ∈ T,-a ∈ T := by
+    rintro a ⟨i,rfl | rfl⟩
+    · exact ⟨i,Or.inr rfl⟩
+    · exact ⟨i,Or.inl (neg_neg _)⟩
+  have hBase : ∀ a ∈ Q₀,D u.2 a.2 = 0 := by
+    rintro a (⟨i,rfl | rfl⟩ | rfl | rfl)
+    · exact hOrth i
+    · simpa only [Prod.snd_neg,map_neg,neg_eq_zero] using hOrth i
+    · exact hV
+    · simpa only [Prod.snd_neg,map_neg,neg_eq_zero] using hV
+  have hU : ∀ a ∈ Q,D u.2 a.2 = 0 := by
+    rintro a (ha | ha | ⟨w,hw,rfl⟩)
+    · exact hBase _ ha
+    · exact orthW _ ha
+    · simpa only [Prod.snd_neg,map_neg,neg_eq_zero] using orthW _ hw
+  rw [← adjoinSigned_family_comm]
+  apply cover_product_from_pure_models hK B D hAltD u Q hU
+  intro K' _ _ hK' D' hAltD' f hFst hNeg
+  have hImage : f '' Q = adjoinSignedFamily (f '' W) (adjoinSigned (f v) (f '' T)) := by
+    change f '' adjoinSignedFamily W Q₀ = _
+    rw [image_signed_family_of_neg f W Q₀ (fun w hw => hNeg w (Or.inr (Or.inl hw)))]
+    rw [show f '' Q₀ = adjoinSigned (f v) (f '' T) from
+      image_adjoinSigned_of_map_neg f v T (hNeg v vQ)]
+  rw [hImage,adjoinSigned_family_comm]
+  have hNonzero : B u.1 (f v).1 ≠ 0 := by simpa only [hFst v vQ] using hPair
+  have hfSign : ∀ a ∈ f '' T,-a ∈ f '' T := by
+    rintro _ ⟨a,ha,rfl⟩
+    exact ⟨-a,hNegT a ha,hNeg a (Or.inl (Or.inl ha))⟩
+  have hLane : ∀ a ∈ f '' T,B a.1 u.1 = 0 := by
+    rintro _ ⟨a,ha,rfl⟩
+    rw [hFst a (Or.inl (Or.inl ha))]
+    obtain ⟨i,rfl | rfl⟩ := ha
+    · exact tailOrth i
+    · simpa only [Prod.fst_neg,map_neg,AddMonoidHom.neg_apply,neg_eq_zero] using tailOrth i
+  have hfOuter : ∀ a ∈ f '' W,B u.1 a.1 ≠ 0 ∧ B u.1 a.1 ≠ B u.1 (f v).1 ∧
+      B u.1 a.1 ≠ -(B u.1 (f v).1) := by
+    rintro _ ⟨a,ha,rfl⟩
+    simpa only [hFst a (Or.inr (Or.inl ha)),hFst v vQ] using outer a ha
+  have hfDistinct : Set.InjOn (fun a : G × K' => B u.1 a.1) (f '' W) := by
+    rintro _ ⟨a,ha,rfl⟩ _ ⟨b,hb,rfl⟩ he
+    exact congrArg f (distinct ha hb (by
+      simpa only [hFst a (Or.inr (Or.inl ha)),hFst b (Or.inr (Or.inl hb))] using he))
+  apply cover_product_pure_leaf_transverse_family hp hpo hG B D' hAltB hAltD'
+    u.1 (f v) (f '' T) hfSign hNonzero hLane (f '' W) hfOuter hfDistinct
+  intro L g _
+  have hRemain : g '' (f '' T) = indexedSignedDirections (g ∘ f ∘ q) := by
+    rw [Set.image_image]
+    exact image_indexed_signed_of_neg q (g ∘ f) (fun i => by
+      change g (f (-q i)) = -g (f (q i))
+      rw [hNeg (q i) (qQ i),map_neg])
+  rw [hRemain]
+  exact cover_product_at_most_four hp hr cop hpo hro (pullPairing B L.subtype) D'
+    (fun z => hAltB z.1) hAltD' (g ∘ f ∘ q) hl
+
+open OMA.S_mo_482432
+
+set_option maxHeartbeats 1400000 in
+/-- The original inequality follows with arbitrarily many distinct
+transverse neighbors of a direction isolated in the second prime,
+as long as at most four other directions remain. -/
+theorem mo_482432_two_prime_with_distinct_neighbors {p r l n : ℕ}
+    (hp : p.Prime) (hr : r.Prime) (cop : p.Coprime r) (hpo : p % 2 = 1) (hro : r % 2 = 1)
+    (P Q W : Finset (Vec (p*r) n)) (u v : Vec (p*r) n) (q : Fin l → Vec (p*r) n) (hl : l ≤ 4)
+    (hQ : Q = W ∪ insert u (insert v (Finset.univ.image q)))
+    (hPair : (ZMod.chineseRemainder cop (pairing u v)).1 ≠ 0)
+    (tailOrth : ∀ i,(ZMod.chineseRemainder cop (pairing (q i) u)).1 = 0)
+    (outer : ∀ a ∈ W,(ZMod.chineseRemainder cop (pairing u a)).1 ≠ 0 ∧
+      (ZMod.chineseRemainder cop (pairing u a)).1 ≠ (ZMod.chineseRemainder cop (pairing u v)).1 ∧
+      (ZMod.chineseRemainder cop (pairing u a)).1 ≠ -(ZMod.chineseRemainder cop (pairing u v)).1)
+    (distinct : Set.InjOn (fun a => (ZMod.chineseRemainder cop (pairing u a)).1) (W : Set (Vec (p*r) n)))
+    (hSecond : ∀ w ∈ Q,(ZMod.chineseRemainder cop (pairing u w)).2 = 0)
+    (detect : ∀ x ∈ P,∃ w ∈ Q,pairing x w ≠ 0) :
+    P.card ≤ (values P Q).ncard := by
+  classical
+  let : NeZero p := ⟨hp.ne_zero⟩
+  let : NeZero r := ⟨hr.ne_zero⟩
+  let : NeZero (p*r) := ⟨mul_ne_zero hp.ne_zero hr.ne_zero⟩
+  let F := vectorsCRT cop n
+  let e := F.symm
+  let B : Pairing (Vec p n) (ZMod p) := matrixPairing
+  let D : Pairing (Vec r n) (ZMod r) := matrixPairing
+  let S := adjoinSignedFamily (W : Set (Vec (p*r) n))
+    (adjoinSigned u (adjoinSigned v (indexedSignedDirections q)))
+  have hSigned : signedDirectionsOfFinset Q = S := by
+    rw [hQ,signedDirectionsOfFinset_union,signedDirectionsOfFinset_insert,signedDirectionsOfFinset_insert,
+      signed_image_indexed]
+    ext x
+    change (∃ y ∈ W,x = y ∨ x = -y) ∨
+      x ∈ adjoinSigned u (adjoinSigned v (indexedSignedDirections q)) ↔ x ∈ S
+    constructor
+    · rintro (⟨y,hy,h | h⟩ | hs)
+      · exact Or.inr (Or.inl (h.symm ▸ hy))
+      · exact Or.inr (Or.inr ⟨y,hy,h.symm⟩)
+      · exact Or.inl hs
+    · rintro (h | h | ⟨y,hy,he⟩)
+      · exact Or.inr h
+      · exact Or.inl ⟨x,h,Or.inl rfl⟩
+      · exact Or.inl ⟨y,hy,Or.inr he.symm⟩
+  have first (x y : Vec (p*r) n) :
+      B (F x).1 (F y).1 = (ZMod.chineseRemainder cop (pairing x y)).1 :=
+    (congrArg Prod.fst (vectorsCRT_pairing cop x y)).symm
+  have second (x y : Vec (p*r) n) :
+      D (F x).2 (F y).2 = (ZMod.chineseRemainder cop (pairing x y)).2 :=
+    (congrArg Prod.snd (vectorsCRT_pairing cop x y)).symm
+  have vQ : v ∈ Q := by
+    rw [hQ]
+    exact Finset.mem_union_right _ (Finset.mem_insert_of_mem (Finset.mem_insert_self _ _))
+  have qQ (i : Fin l) : q i ∈ Q := by
+    rw [hQ]
+    exact Finset.mem_union_right _ (Finset.mem_insert_of_mem
+      (Finset.mem_insert_of_mem (Finset.mem_image_of_mem _ (Finset.mem_univ _))))
+  apply matrix_values_bound_of_cover P Q S (fun x => by rw [← hSigned]; exact Iff.rfl) ?_ detect
+  apply cover_via_zero_equiv e (productPairing B D) matrixPairing S
+  · intro x y
+    have h : ZMod.chineseRemainder cop (matrixPairing (e x) (e y)) =
+        productPairing B D x y := by
+      simpa only [F,e,AddEquiv.apply_symm_apply] using vectorsCRT_pairing cop (e x) (e y)
+    rw [← h]
+    constructor
+    · intro hz
+      exact (ZMod.chineseRemainder cop).injective (hz.trans (map_zero _).symm)
+    · intro hz
+      rw [hz,map_zero]
+  · have hPre : e ⁻¹' indexedSignedDirections q = indexedSignedDirections (F ∘ q) := by
+      have hMinus (i : Fin l) : e (-(F (q i))) = -(q i) :=
+        (map_neg e _).trans (congrArg Neg.neg (F.symm_apply_apply _))
+      ext x
+      constructor
+      · rintro ⟨i,h | h⟩
+        · exact ⟨i,Or.inl (e.injective (h.trans (F.symm_apply_apply _).symm))⟩
+        · exact ⟨i,Or.inr (e.injective (h.trans (hMinus i).symm))⟩
+      · rintro ⟨i,rfl | rfl⟩
+        · exact ⟨i,Or.inl (F.symm_apply_apply _)⟩
+        · exact ⟨i,Or.inr (hMinus i)⟩
+    have hW : e ⁻¹' (W : Set (Vec (p*r) n)) = F '' (W : Set (Vec (p*r) n)) := by
+      ext x
+      constructor
+      · intro hx
+        exact ⟨e x,hx,F.apply_symm_apply x⟩
+      · rintro ⟨w,hw,rfl⟩
+        change e (F w) ∈ W
+        rwa [F.symm_apply_apply]
+    change HasCover (directionStep (productPairing B D) (e ⁻¹' adjoinSignedFamily (W : Set _)
+      (adjoinSigned u (adjoinSigned v (indexedSignedDirections q))))) _
+    rw [preimage_signed_family_equiv,hW,preimage_adjoinSigned_equiv,preimage_adjoinSigned_equiv,hPre]
+    apply cover_product_with_distinct_neighbors hp hr cop hpo hro
+      (fun x => funext (fun j => ZModModule.char_nsmul_eq_zero p (x j)))
+      (fun x => funext (fun j => ZModModule.char_nsmul_eq_zero r (x j)))
+      B D matrixPairing_alt matrixPairing_alt (F u) (F v) (F ∘ q) hl
+      (by rwa [first]) (fun i => (first (q i) u).trans (tailOrth i))
+      ((second u v).trans (hSecond v vQ)) (fun i => (second u (q i)).trans (hSecond _ (qQ i)))
+      (F '' (W : Set (Vec (p*r) n)))
+    · rintro _ ⟨a,ha,rfl⟩
+      simpa only [first] using outer a ha
+    · rintro _ ⟨a,ha,rfl⟩ _ ⟨b,hb,rfl⟩ he
+      exact congrArg F (distinct ha hb (by simpa only [first] using he))
+    · rintro _ ⟨a,ha,rfl⟩
+      rw [second]
+      apply hSecond a
+      rw [hQ]
+      exact Finset.mem_union_left _ ha
+
+end NonorthogonalSums
+
+#print axioms NonorthogonalSums.cover_product_with_distinct_neighbors
+#print axioms NonorthogonalSums.mo_482432_two_prime_with_distinct_neighbors

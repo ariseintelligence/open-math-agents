@@ -1,4 +1,5 @@
 import TwinTransverseOriginal
+import PureNeighborProjection
 
 namespace NonorthogonalSums
 
@@ -7,15 +8,15 @@ universe u v
 variable {G : Type u} {K : Type v} [AddCommGroup G] [AddCommGroup K]
 
 set_option maxHeartbeats 1500000 in
-/-- Removing a shifted pair of neighbors preserves the full two-prime
+/-- Removing the two neighbors preserves the full two-prime
 pairing matrix of all remaining directions. -/
-theorem cover_product_with_shifted_neighbor_preserving [Finite G] [Finite K] {p r : ℕ}
+theorem cover_product_with_two_neighbors_preserving [Finite G] [Finite K] {p r : ℕ}
     (hp : p.Prime) (hpo : p % 2 = 1) (hG : ∀ x : G, p • x = 0) (hK : ∀ y : K, r • y = 0)
     (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
     (hAltB : ∀ x, B x x = 0) (hAltD : ∀ x, D x x = 0)
     (u v w : G × K) (T : Set (G × K)) (negT : ∀ q ∈ T, -q ∈ T)
     (hPair : B u.1 v.1 ≠ 0) (hLeaf : ∀ q ∈ T, B q.1 u.1 = 0)
-    (hSame : B u.1 w.1 = B u.1 v.1) (hShift : B w.1 v.1 ≠ 0)
+    (hOther : B u.1 w.1 ≠ 0)
     (hV : D u.2 v.2 = 0) (hW : D u.2 w.2 = 0) (hOrth : ∀ q ∈ T, D u.2 q.2 = 0)
     (rest : ∀ (L : AddSubgroup G) (K' : Type v) [AddCommGroup K'] [Finite K'],
       (∀ y : K', r • y = 0) →
@@ -56,9 +57,9 @@ theorem cover_product_with_shifted_neighbor_preserving [Finite G] [Finite K] {p 
     rintro _ ⟨a,ha,rfl⟩
     rw [hFst a (tailQ a ha)]
     exact hLeaf a ha
-  apply cover_product_pure_leaf_shifted_neighbor_preserving hp hpo hG B D' hAltB hAltD'
+  apply cover_product_pure_leaf_two_neighbors_preserving hp hpo hG B D' hAltB hAltD'
     u.1 (f v) (f w) (f '' T) hfSign
-    (by rwa [hFst v vQ]) hLane (by rwa [hFst w wQ,hFst v vQ]) (by rwa [hFst w wQ,hFst v vQ])
+    (by rwa [hFst v vQ]) hLane (by rwa [hFst w wQ])
   intro L g hSnd hFirst
   rw [Set.image_image]
   apply rest L K' hAnn D' hAltD' (g ∘ f)
@@ -73,6 +74,27 @@ theorem cover_product_with_shifted_neighbor_preserving [Finite G] [Finite K] {p 
     change D' (g (f a)).2 (g (f b)).2 = D a.2 b.2
     rw [hSnd,hSnd]
     exact hSecond a (tailQ a ha) b (tailQ b hb)
+
+theorem cover_product_with_shifted_neighbor_preserving [Finite G] [Finite K] {p r : ℕ}
+    (hp : p.Prime) (hpo : p % 2 = 1) (hG : ∀ x : G, p • x = 0) (hK : ∀ y : K, r • y = 0)
+    (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
+    (hAltB : ∀ x, B x x = 0) (hAltD : ∀ x, D x x = 0)
+    (u v w : G × K) (T : Set (G × K)) (negT : ∀ q ∈ T, -q ∈ T)
+    (hPair : B u.1 v.1 ≠ 0) (hLeaf : ∀ q ∈ T, B q.1 u.1 = 0)
+    (hSame : B u.1 w.1 = B u.1 v.1) (_hShift : B w.1 v.1 ≠ 0)
+    (hV : D u.2 v.2 = 0) (hW : D u.2 w.2 = 0) (hOrth : ∀ q ∈ T, D u.2 q.2 = 0)
+    (rest : ∀ (L : AddSubgroup G) (K' : Type v) [AddCommGroup K'] [Finite K'],
+      (∀ y : K', r • y = 0) →
+      ∀ (D' : Pairing K' (ZMod r)), (∀ y, D' y y = 0) →
+      ∀ f : G × K → L × K', (∀ q ∈ T, f (-q) = -(f q)) →
+      (∀ a ∈ T, ∀ b ∈ T, B (f a).1.1 (f b).1.1 = B a.1 b.1) →
+      (∀ a ∈ T, ∀ b ∈ T, D' (f a).2 (f b).2 = D a.2 b.2) →
+      HasCover (directionStep (productPairing (pullPairing B L.subtype) D') (f '' T))
+        (active (productPairing (pullPairing B L.subtype) D') (f '' T))) :
+    HasCover (directionStep (productPairing B D) (adjoinSigned w (adjoinSigned u (adjoinSigned v T))))
+      (active (productPairing B D) (adjoinSigned w (adjoinSigned u (adjoinSigned v T)))) :=
+  cover_product_with_two_neighbors_preserving hp hpo hG hK B D hAltB hAltD u v w T negT
+    hPair hLeaf (fun he => hPair (hSame.symm.trans he)) hV hW hOrth rest
 
 set_option maxHeartbeats 1200000 in
 /-- Peel the shifted triple and then any second triple with two neighbors,
@@ -136,3 +158,4 @@ end NonorthogonalSums
 
 #print axioms NonorthogonalSums.cover_product_with_shifted_neighbor_preserving
 #print axioms NonorthogonalSums.cover_product_with_two_successive_triples
+#print axioms NonorthogonalSums.cover_product_with_two_neighbors_preserving

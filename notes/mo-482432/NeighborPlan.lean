@@ -98,26 +98,37 @@ private theorem map_validNeighborPlan {G K G' K' : Type*}
 
 set_option maxHeartbeats 2400000 in
 private theorem cover_neighbor_plan_of_length {p r l : ℕ}
-    (hp : p.Prime) (hr : r.Prime) (cop : p.Coprime r) (hpo : p % 2 = 1) (hro : r % 2 = 1) (hl : l ≤ 4) :
+    (hp : p.Prime) (hpo : p % 2 = 1)
+    (first : Fin l → Fin l → ZMod p) (second : Fin l → Fin l → ZMod r)
+    (coreCover : ∀ (G : Type u) (K : Type v) [AddCommGroup G] [AddCommGroup K] [Finite G] [Finite K],
+      (∀ x : G, p • x = 0) → (∀ y : K, r • y = 0) →
+      ∀ (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r)),
+      (∀ x, B x x = 0) → (∀ x, D x x = 0) →
+      ∀ q : Fin l → G × K, (∀ i j, B (q i).1 (q j).1 = first i j) →
+      (∀ i j, D (q i).2 (q j).2 = second i j) →
+      HasCover (directionStep (productPairing B D) (indexedSignedDirections q))
+        (active (productPairing B D) (indexedSignedDirections q))) :
     ∀ (m : ℕ) (G : Type u) (K : Type v) [AddCommGroup G] [AddCommGroup K] [Finite G] [Finite K],
       (∀ x : G, p • x = 0) → (∀ y : K, r • y = 0) →
       ∀ (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r)),
       (∀ x, B x x = 0) → (∀ x, D x x = 0) →
       ∀ (q : Fin l → G × K) (ts : List (NeighborTriple (G × K))), ts.length ≤ m →
+      (∀ i j, B (q i).1 (q j).1 = first i j) →
+      (∀ i j, D (q i).2 (q j).2 = second i j) →
       validNeighborPlan B D (indexedSignedDirections q) ts →
       HasCover (directionStep (productPairing B D) (signedNeighborPlan ts (indexedSignedDirections q)))
         (active (productPairing B D) (signedNeighborPlan ts (indexedSignedDirections q))) := by
   intro m
   induction m with
   | zero =>
-    intro G K _ _ _ _ hG hK B D hAltB hAltD q ts hLen _
+    intro G K _ _ _ _ hG hK B D hAltB hAltD q ts hLen hCoreFirst hCoreSecond _
     cases ts with
-    | nil => exact cover_product_at_most_four hp hr cop hpo hro B D hAltB hAltD q hl
+    | nil => exact coreCover G K hG hK B D hAltB hAltD q hCoreFirst hCoreSecond
     | cons t ts => simp at hLen
   | succ m ih =>
-    intro G K _ _ _ _ hG hK B D hAltB hAltD q ts hLen hValid
+    intro G K _ _ _ _ hG hK B D hAltB hAltD q ts hLen hCoreFirst hCoreSecond hValid
     cases ts with
-    | nil => exact cover_product_at_most_four hp hr cop hpo hro B D hAltB hAltD q hl
+    | nil => exact coreCover G K hG hK B D hAltB hAltD q hCoreFirst hCoreSecond
     | cons t ts =>
       obtain ⟨a,b,c⟩ := t
       let T := indexedSignedDirections q
@@ -142,9 +153,37 @@ private theorem cover_neighbor_plan_of_length {p r l : ℕ}
       have valid := map_validNeighborPlan B D B' D' f T ts hRest hNeg hFirst hSecond
       rw [hCore] at hImage valid
       rw [hImage]
-      exact ih L K' (fun x => Subtype.ext (hG x.1)) hAnn B' D'
+      refine ih L K' (fun x => Subtype.ext (hG x.1)) hAnn B' D'
         (fun x => hAltB x.1) hAltD' (f ∘ q) (ts.map (mapNeighborTriple f))
-        (by simpa using hLength) valid
+        (by simpa using hLength) ?_ ?_ valid
+      · intro i j
+        exact (hFirst _ (Tsub ⟨i,Or.inl rfl⟩) _ (Tsub ⟨j,Or.inl rfl⟩)).trans (hCoreFirst i j)
+      · intro i j
+        exact (hSecond _ (Tsub ⟨i,Or.inl rfl⟩) _ (Tsub ⟨j,Or.inl rfl⟩)).trans (hCoreSecond i j)
+
+/-- Successive removal can end at any core whose cover follows from its
+two pairing matrices. The projections keep both matrices unchanged. -/
+theorem cover_product_with_neighbor_plan_of_core {G : Type u} {K : Type v}
+    [AddCommGroup G] [AddCommGroup K] [Finite G] [Finite K] {p r l : ℕ}
+    (hp : p.Prime) (hpo : p % 2 = 1)
+    (hG : ∀ x : G, p • x = 0) (hK : ∀ y : K, r • y = 0)
+    (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
+    (hAltB : ∀ x, B x x = 0) (hAltD : ∀ x, D x x = 0)
+    (q : Fin l → G × K) (ts : List (NeighborTriple (G × K)))
+    (valid : validNeighborPlan B D (indexedSignedDirections q) ts)
+    (coreCover : ∀ (G' : Type u) (K' : Type v) [AddCommGroup G'] [AddCommGroup K'] [Finite G'] [Finite K'],
+      (∀ x : G', p • x = 0) → (∀ y : K', r • y = 0) →
+      ∀ (B' : Pairing G' (ZMod p)) (D' : Pairing K' (ZMod r)),
+      (∀ x, B' x x = 0) → (∀ x, D' x x = 0) →
+      ∀ q' : Fin l → G' × K', (∀ i j, B' (q' i).1 (q' j).1 = B (q i).1 (q j).1) →
+      (∀ i j, D' (q' i).2 (q' j).2 = D (q i).2 (q j).2) →
+      HasCover (directionStep (productPairing B' D') (indexedSignedDirections q'))
+        (active (productPairing B' D') (indexedSignedDirections q'))) :
+    HasCover (directionStep (productPairing B D) (signedNeighborPlan ts (indexedSignedDirections q)))
+      (active (productPairing B D) (signedNeighborPlan ts (indexedSignedDirections q))) :=
+  cover_neighbor_plan_of_length hp hpo (fun i j => B (q i).1 (q j).1)
+    (fun i j => D (q i).2 (q j).2) coreCover ts.length G K hG hK B D hAltB hAltD q ts le_rfl
+    (fun _ _ => rfl) (fun _ _ => rfl) valid
 
 /-- Any number of triples can be removed if each passes the local
 two-neighbor conditions. Four arbitrary directions may remain at the end. -/
@@ -158,7 +197,10 @@ theorem cover_product_with_neighbor_plan {G : Type u} {K : Type v}
     (valid : validNeighborPlan B D (indexedSignedDirections q) ts) :
     HasCover (directionStep (productPairing B D) (signedNeighborPlan ts (indexedSignedDirections q)))
       (active (productPairing B D) (signedNeighborPlan ts (indexedSignedDirections q))) :=
-  cover_neighbor_plan_of_length hp hr cop hpo hro hl ts.length G K hG hK B D hAltB hAltD q ts le_rfl valid
+  cover_product_with_neighbor_plan_of_core hp hpo hG hK B D hAltB hAltD q ts valid
+    (by
+      intro G' K' _ _ _ _ _ _ B' D' hB' hD' q' _ _
+      exact cover_product_at_most_four hp hr cop hpo hro B' D' hB' hD' q' hl)
 
 def neighborPlanFinset {X : Type*} [DecidableEq X] :
     List (NeighborTriple X) → Finset X → Finset X
@@ -178,16 +220,15 @@ private theorem signedDirectionsOfFinset_neighborPlanFinset {X : Type*} [Decidab
 open OMA.S_mo_482432
 
 set_option maxHeartbeats 1500000 in
-/-- The original inequality holds with arbitrarily many directions whenever
-successive two-neighbor removals leave at most four directions. The local
-conditions are tested on the two pairing matrices in CRT coordinates. -/
-theorem mo_482432_two_prime_with_neighbor_plan {p r l n : ℕ}
-    (hp : p.Prime) (hr : r.Prime) (cop : p.Coprime r) (hpo : p % 2 = 1) (hro : r % 2 = 1)
-    (P Q : Finset (Vec (p*r) n)) (q : Fin l → Vec (p*r) n) (hl : l ≤ 4)
+theorem matrix_values_bound_of_neighbor_plan_cover {p r l n : ℕ}
+    (hp : p.Prime) (hr : r.Prime) (cop : p.Coprime r)
+    (P Q : Finset (Vec (p*r) n)) (q : Fin l → Vec (p*r) n)
     (ts : List (NeighborTriple (Vec (p*r) n))) (hQ : Q = neighborPlanFinset ts (Finset.univ.image q))
-    (valid : validNeighborPlan (matrixPairing : Pairing (Vec p n) (ZMod p))
-      (matrixPairing : Pairing (Vec r n) (ZMod r)) (indexedSignedDirections (vectorsCRT cop n ∘ q))
-      (ts.map (mapNeighborTriple (vectorsCRT cop n))))
+    (cover : let F := vectorsCRT cop n
+             let S := signedNeighborPlan (ts.map (mapNeighborTriple F)) (indexedSignedDirections (F ∘ q))
+             let B := productPairing (matrixPairing : Pairing (Vec p n) (ZMod p))
+               (matrixPairing : Pairing (Vec r n) (ZMod r))
+             HasCover (directionStep B S) (active B S))
     (detect : ∀ x ∈ P, ∃ z ∈ Q, pairing x z ≠ 0) :
     P.card ≤ (values P Q).ncard := by
   classical
@@ -229,12 +270,31 @@ theorem mo_482432_two_prime_with_neighbor_plan {p r l n : ℕ}
     change HasCover (directionStep (productPairing B D) (F '' S))
       (active (productPairing B D) (F '' S))
     rw [show F '' S = _ from hImage]
-    exact cover_product_with_neighbor_plan hp hr cop hpo hro
-      (fun x => funext (fun j => ZModModule.char_nsmul_eq_zero p (x j)))
-      (fun x => funext (fun j => ZModModule.char_nsmul_eq_zero r (x j)))
-      B D matrixPairing_alt matrixPairing_alt (F ∘ q) hl (ts.map (mapNeighborTriple F)) valid
+    exact cover
 
+/-- The original inequality holds with arbitrarily many directions whenever
+successive two-neighbor removals leave at most four directions. The local
+conditions are tested on the two pairing matrices in CRT coordinates. -/
+theorem mo_482432_two_prime_with_neighbor_plan {p r l n : ℕ}
+    (hp : p.Prime) (hr : r.Prime) (cop : p.Coprime r) (hpo : p % 2 = 1) (hro : r % 2 = 1)
+    (P Q : Finset (Vec (p*r) n)) (q : Fin l → Vec (p*r) n) (hl : l ≤ 4)
+    (ts : List (NeighborTriple (Vec (p*r) n))) (hQ : Q = neighborPlanFinset ts (Finset.univ.image q))
+    (valid : validNeighborPlan (matrixPairing : Pairing (Vec p n) (ZMod p))
+      (matrixPairing : Pairing (Vec r n) (ZMod r)) (indexedSignedDirections (vectorsCRT cop n ∘ q))
+      (ts.map (mapNeighborTriple (vectorsCRT cop n))))
+    (detect : ∀ x ∈ P, ∃ z ∈ Q, pairing x z ≠ 0) :
+    P.card ≤ (values P Q).ncard := by
+  let : NeZero p := ⟨hp.ne_zero⟩
+  let : NeZero r := ⟨hr.ne_zero⟩
+  let F := vectorsCRT cop n
+  apply matrix_values_bound_of_neighbor_plan_cover hp hr cop P Q q ts hQ ?_ detect
+  exact cover_product_with_neighbor_plan hp hr cop hpo hro
+    (fun x => funext (fun j => ZModModule.char_nsmul_eq_zero p (x j)))
+    (fun x => funext (fun j => ZModModule.char_nsmul_eq_zero r (x j)))
+    matrixPairing matrixPairing matrixPairing_alt matrixPairing_alt (F ∘ q) hl
+    (ts.map (mapNeighborTriple F)) valid
 end NonorthogonalSums
 
 #print axioms NonorthogonalSums.cover_product_with_neighbor_plan
 #print axioms NonorthogonalSums.mo_482432_two_prime_with_neighbor_plan
+#print axioms NonorthogonalSums.cover_product_with_neighbor_plan_of_core

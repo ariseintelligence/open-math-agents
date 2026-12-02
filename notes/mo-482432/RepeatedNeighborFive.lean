@@ -18,25 +18,12 @@ private theorem projected_tail_cover_empty {p r : ℕ}
   rw [hs]
   exact HasCover.empty
 
-private theorem mem_signed_family {H : Type*} [AddCommGroup H] {z : H} {W T : Set H} :
-    z ∈ adjoinSignedFamily W T ↔ z ∈ T ∨ z ∈ W ∨ -z ∈ W := by
-  change (z ∈ T ∨ z ∈ W ∨ ∃ a, a ∈ W ∧ -a = z) ↔ _
-  constructor
-  · rintro (hz | hz | ⟨a, ha, rfl⟩)
-    · exact Or.inl hz
-    · exact Or.inr (Or.inl hz)
-    · exact Or.inr (Or.inr (by simpa only [neg_neg] using ha))
-  · rintro (hz | hz | hz)
-    · exact Or.inl hz
-    · exact Or.inr (Or.inl hz)
-    · exact Or.inr (Or.inr ⟨-z, hz, neg_neg z⟩)
-
 private theorem signed_family_of_two_signs {H : Type*} [AddCommGroup H]
     (u v w x y X Y : H) (T : Set H) (hx : X = x ∨ X = -x) (hy : Y = y ∨ Y = -y) :
     adjoinSignedFamily {X,Y} (adjoinSigned w (adjoinSigned u (adjoinSigned v T))) =
       adjoinSignedFamily {z | z ∈ [u,v,w,x,y]} T := by
   rcases hx with rfl | rfl <;> rcases hy with rfl | rfl <;> ext z <;>
-    simp only [adjoinSigned, mem_signed_family, Set.mem_ofPred_eq, Set.mem_insert_iff,
+    simp only [adjoinSigned, mem_adjoinSignedFamily, Set.mem_ofPred_eq, Set.mem_insert_iff,
       Set.mem_singleton_iff, List.mem_cons, List.not_mem_nil, false_or,
       neg_eq_iff_eq_neg, neg_neg, or_assoc, or_comm, or_left_comm]
 
@@ -179,7 +166,7 @@ theorem cover_product_two_repeated_neighbor_pairs_at_five {r : ℕ}
   let q : Fin 5 → G × K := ![u,v,w,x,y]
   have hIndexed : indexedSignedDirections q = adjoinSignedFamily {z | z ∈ [u,v,w,x,y]} ∅ := by
     ext z
-    simp [indexedSignedDirections, mem_signed_family, q, Fin.exists_fin_succ, neg_eq_iff_eq_neg,
+    simp [indexedSignedDirections, mem_adjoinSignedFamily, q, Fin.exists_fin_succ, neg_eq_iff_eq_neg,
       or_assoc, or_comm, or_left_comm]
   have sparse (a b : Fin 5) (hSecond : ∀ i j, j ≠ a → j ≠ b → D (q i).2 (q j).2 = 0) :
       HasCover (directionStep (productPairing B D) (adjoinSignedFamily {z | z ∈ [u,v,w,x,y]} ∅))
@@ -260,7 +247,7 @@ private theorem signed_family_replace_second_of_pairs {H : Type*} [AddCommGroup 
     (u v w x y W Y : H) (hw : W = w ∨ W = -w) (hy : Y = y ∨ Y = -y) :
     adjoinSignedFamily {z | z ∈ [u,v,W,x,Y]} ∅ = adjoinSignedFamily {z | z ∈ [u,v,w,x,y]} ∅ := by
   rcases hw with rfl | rfl <;> rcases hy with rfl | rfl <;> ext z <;>
-    simp [mem_signed_family, neg_eq_iff_eq_neg, or_assoc, or_comm, or_left_comm]
+    simp [mem_adjoinSignedFamily, neg_eq_iff_eq_neg, or_assoc, or_comm, or_left_comm]
 
 set_option maxHeartbeats 1700000 in
 /-- A five-direction family with two distinct repeated magnitudes admits the
@@ -337,7 +324,7 @@ theorem mo_482432_two_prime_five_two_repeated_neighbor_pairs {p r n : ℕ}
   let W : Set (Vec (p*r) n) := {z | z ∈ L}
   have hSigned : signedDirectionsOfFinset Q = adjoinSignedFamily W ∅ := by
     ext z
-    rw [mem_signed_family]
+    rw [mem_adjoinSignedFamily]
     simp only [W, Set.notMem_empty, false_or, Set.mem_ofPred_eq]
     change (∃ t ∈ Q, z = t ∨ z = -t) ↔ z ∈ L ∨ -z ∈ L
     rw [show Q = L.toFinset from hQ]

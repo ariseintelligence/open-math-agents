@@ -1,13 +1,13 @@
-import LeafRowsReserved
+import MatchedHoleRows
 import StarLane
 
 namespace NonorthogonalSums
 
 set_option maxHeartbeats 3000000 in
-/-- A pure horizontal direction and its only transverse neighbor can be
-removed together. All other directions stay on the middle row, where
-their tests factor through the spectator group. -/
-theorem cover_pure_leaf_grid_with_upper_holes {p : ℕ} [NeZero p] (pOdd : p % 2 = 1) (pLarge : 2 < p)
+/-- Holes on either side are compatible with the middle of each
+three-row piece. When both sides have a hole, they share the one
+column where the middle pairing vanishes. -/
+theorem cover_pure_leaf_grid_with_compatible_side_holes {p : ℕ} [NeZero p] (pOdd : p % 2 = 1) (pLarge : 2 < p)
     {H C : Type*} [AddCommGroup H] [AddCommGroup C]
     (B : Pairing (Grid p × H) C) (alt : ∀ x,B x x = 0)
     (D : Pairing H C) (k : H) (T : Set (Grid p × H))
@@ -20,10 +20,15 @@ theorem cover_pure_leaf_grid_with_upper_holes {p : ℕ} [NeZero p] (pOdd : p % 2
       ∃ a,∀ x,B ((x,0),h) ((0,1),k) = 0 ↔ x = a)
     (tailCover : HasCover (directionStep D (Prod.snd '' T)) (active D (Prod.snd '' T)))
     (holes : Set (Grid p × H))
-    (holeRows : ∀ x ∈ holes,x.1.2 ≠ 0 ∧ x.1.2 ≠ -1)
-    (compatible : ∀ h a,((a,1),h+k) ∈ holes →
+    (holeRows : ∀ x ∈ holes, x.1.2 ≠ 0)
+    (upperCompatible : ∀ h a,((a,1),h+k) ∈ holes →
       (∀ x,B ((x,0),h) ((0,1),k) ≠ 0) ∨
       (∀ x,B ((x,0),h) ((0,1),k) = 0 ↔ x = a))
+    (lowerCompatible : ∀ h a, ((a,-1),h-k) ∈ holes →
+      (∀ x, B ((x,0),h) ((0,1),k) ≠ 0) ∨
+      (∀ x, B ((x,0),h) ((0,1),k) = 0 ↔ x = a))
+    (coincident : ∀ h a b, ((a,1),h+k) ∈ holes → ((b,-1),h-k) ∈ holes →
+      b = a ∧ (∀ x, B ((x,0),h) ((0,1),k) = 0 ↔ x = a))
     (oneHole : ∀ x ∈ holes,∀ y ∈ holes,x.1.2 = y.1.2 → x.2 = y.2 → x = y) :
     HasCover (directionStep B (adjoinSigned ((1,0),0) (adjoinSigned ((0,1),k) T)))
       (active B (adjoinSigned ((1,0),0) (adjoinSigned ((0,1),k) T)) \ holes) := by
@@ -66,8 +71,17 @@ theorem cover_pure_leaf_grid_with_upper_holes {p : ℕ} [NeZero p] (pOdd : p % 2
       · simp [point,U,sub_eq_add_neg]
   let kept (h : H) : Set (ZMod p) := {x | h ∉ S ∧ B (point 0 h x) V ≠ 0}
   let upper (h : H) : Set (ZMod p) := {x | point 1 (h+k) x ∉ holes}
+  let lower (h : H) : Set (ZMod p) := {x | point (-1) (h-k) x ∉ holes}
   let rows (h : H) : Set (Grid p × H) :=
-    point 0 h '' kept h ∪ point (-1) (h-k) '' Set.univ ∪ point 1 (h+k) '' upper h
+    point 0 h '' kept h ∪ point (-1) (h-k) '' lower h ∪ point 1 (h+k) '' upper h
+  have puncture (e : ZMod p) (g : H) (a : ZMod p) (ha : point e g a ∈ holes) :
+      {x | point e g x ∉ holes} = {x | x ≠ a} := by
+    ext x
+    constructor
+    · intro hx he
+      exact hx (he.symm ▸ ha)
+    · intro hx hh
+      exact hx (hInj _ _ (oneHole _ hh _ ha rfl rfl))
   have coverRows (h : H) : HasCover R (rows h) := by
     have hEmpty (hs : h ∈ S) : kept h = ∅ := by ext x; simp [kept,hs]
     have hFull (hs : h ∉ S) (hv : ∀ x,B ((x,0),h) V ≠ 0) : kept h = Set.univ := by
@@ -81,40 +95,69 @@ theorem cover_pure_leaf_grid_with_upper_holes {p : ℕ} [NeZero p] (pOdd : p % 2
       ⟨-V,negQ _ hV,by simpa only [map_neg,neg_ne_zero] using hx.2,by simp [point,V,sub_eq_add_neg]⟩
     have high (x : ZMod p) (hx : x ∈ kept h) : R (point 0 h x) (point 1 (h+k) x) :=
       ⟨V,hV,hx.2,by simp [point,V]⟩
-    change HasCover R (point 0 h '' kept h ∪ point (-1) (h-k) '' Set.univ ∪ point 1 (h+k) '' upper h)
+    change HasCover R (point 0 h '' kept h ∪ point (-1) (h-k) '' lower h ∪ point 1 (h+k) '' upper h)
     by_cases hUp : ∃ a,point 1 (h+k) a ∈ holes
     · obtain ⟨a,ha⟩ := hUp
-      have hOnly : upper h = {x | x ≠ a} := by
-        ext x
-        constructor
-        · intro hx he
-          exact hx (he.symm ▸ ha)
-        · intro hx hh
-          exact hx (hInj _ _ (oneHole _ hh _ ha rfl rfl))
+      have hOnly : upper h = {x | x ≠ a} := puncture 1 (h+k) a ha
       rw [hOnly]
-      have hShape : kept h = ∅ ∨ kept h = Set.univ ∨ kept h = {x | x ≠ a} := by
-        by_cases hs : h ∈ S
-        · exact Or.inl (hEmpty hs)
-        rcases compatible h a ha with hv | hv
-        · exact Or.inr (Or.inl (hFull hs hv))
-        · exact Or.inr (Or.inr (hPunctured hs a hv))
-      exact cover_leaf_rows_with_upper_hole pOdd R symm (point 0 h) (point (-1) (h-k)) (point 1 (h+k))
-        (hInj _ _) (hInj _ _) (hInj _ _)
-        (hSep _ _ _ _ hNegOne.symm) (hSep _ _ _ _ zero_ne_one) (hSep _ _ _ _ hRows)
-        (hStep _ _ hNegOne) (hStep _ _ one_ne_zero) a (kept h) hShape low high
+      by_cases hDown : ∃ b, point (-1) (h-k) b ∈ holes
+      · obtain ⟨b, hb⟩ := hDown
+        obtain ⟨same, hVanishing⟩ := coincident h a b ha hb
+        subst b
+        have hLower : lower h = {x | x ≠ a} := puncture (-1) (h-k) a hb
+        rw [hLower]
+        have hShape : kept h = ∅ ∨ kept h = {x | x ≠ a} := by
+          by_cases hs : h ∈ S
+          · exact Or.inl (hEmpty hs)
+          · exact Or.inr (hPunctured hs a hVanishing)
+        exact cover_leaf_rows_with_matching_holes pOdd R symm (point 0 h) (point (-1) (h-k))
+          (point 1 (h+k)) (hInj _ _) (hInj _ _) (hInj _ _)
+          (hSep _ _ _ _ hNegOne.symm) (hSep _ _ _ _ zero_ne_one) (hSep _ _ _ _ hRows)
+          (hStep _ _ hNegOne) (hStep _ _ one_ne_zero) a (kept h) hShape low
+      · have hLower : lower h = Set.univ :=
+          Set.eq_univ_of_forall (fun x hx => hDown ⟨x,hx⟩)
+        rw [hLower]
+        have hShape : kept h = ∅ ∨ kept h = Set.univ ∨ kept h = {x | x ≠ a} := by
+          by_cases hs : h ∈ S
+          · exact Or.inl (hEmpty hs)
+          rcases upperCompatible h a ha with hv | hv
+          · exact Or.inr (Or.inl (hFull hs hv))
+          · exact Or.inr (Or.inr (hPunctured hs a hv))
+        exact cover_leaf_rows_with_upper_hole pOdd R symm (point 0 h) (point (-1) (h-k)) (point 1 (h+k))
+          (hInj _ _) (hInj _ _) (hInj _ _)
+          (hSep _ _ _ _ hNegOne.symm) (hSep _ _ _ _ zero_ne_one) (hSep _ _ _ _ hRows)
+          (hStep _ _ hNegOne) (hStep _ _ one_ne_zero) a (kept h) hShape low high
     · have hAll : upper h = Set.univ :=
         Set.eq_univ_of_forall (fun x hx => hUp ⟨x,hx⟩)
       rw [hAll]
-      have hShape : kept h = ∅ ∨ kept h = Set.univ ∨ ∃ a,kept h = {x | x ≠ a} := by
-        by_cases hs : h ∈ S
-        · exact Or.inl (hEmpty hs)
-        rcases testV h with hv | ⟨a,hv⟩
-        · exact Or.inr (Or.inl (hFull hs hv))
-        · exact Or.inr (Or.inr ⟨a,hPunctured hs a hv⟩)
-      exact cover_leaf_rows pOdd pLarge R symm (point 0 h) (point (-1) (h-k)) (point 1 (h+k))
-        (hInj _ _) (hInj _ _) (hInj _ _)
-        (hSep _ _ _ _ hNegOne.symm) (hSep _ _ _ _ zero_ne_one) (hSep _ _ _ _ hRows)
-        (hStep _ _ hNegOne) (hStep _ _ one_ne_zero) (kept h) hShape low high
+      by_cases hDown : ∃ a, point (-1) (h-k) a ∈ holes
+      · obtain ⟨a, ha⟩ := hDown
+        have hOnly : lower h = {x | x ≠ a} := puncture (-1) (h-k) a ha
+        rw [hOnly]
+        have hShape : kept h = ∅ ∨ kept h = Set.univ ∨ kept h = {x | x ≠ a} := by
+          by_cases hs : h ∈ S
+          · exact Or.inl (hEmpty hs)
+          rcases lowerCompatible h a ha with hv | hv
+          · exact Or.inr (Or.inl (hFull hs hv))
+          · exact Or.inr (Or.inr (hPunctured hs a hv))
+        have hc := cover_leaf_rows_with_upper_hole pOdd R symm (point 0 h)
+          (point 1 (h+k)) (point (-1) (h-k)) (hInj _ _) (hInj _ _) (hInj _ _)
+          (hSep _ _ _ _ zero_ne_one) (hSep _ _ _ _ hNegOne.symm) (hSep _ _ _ _ hRows.symm)
+          (hStep _ _ one_ne_zero) (hStep _ _ hNegOne) a (kept h) hShape high low
+        simpa only [Set.union_comm, Set.union_left_comm, Set.union_assoc] using hc
+      · have hLower : lower h = Set.univ :=
+          Set.eq_univ_of_forall (fun x hx => hDown ⟨x,hx⟩)
+        rw [hLower]
+        have hShape : kept h = ∅ ∨ kept h = Set.univ ∨ ∃ a,kept h = {x | x ≠ a} := by
+          by_cases hs : h ∈ S
+          · exact Or.inl (hEmpty hs)
+          rcases testV h with hv | ⟨a,hv⟩
+          · exact Or.inr (Or.inl (hFull hs hv))
+          · exact Or.inr (Or.inr ⟨a,hPunctured hs a hv⟩)
+        exact cover_leaf_rows pOdd pLarge R symm (point 0 h) (point (-1) (h-k)) (point 1 (h+k))
+          (hInj _ _) (hInj _ _) (hInj _ _)
+          (hSep _ _ _ _ hNegOne.symm) (hSep _ _ _ _ zero_ne_one) (hSep _ _ _ _ hRows)
+          (hStep _ _ hNegOne) (hStep _ _ one_ne_zero) (kept h) hShape low high
   let slotOf (x : Grid p × H) : H :=
     x.2 + (if x.1.2 = -1 then k else if x.1.2 = 1 then -k else 0)
   have identify (h : H) (x : Grid p × H) (hx : x ∈ rows h) : slotOf x = h := by
@@ -224,23 +267,25 @@ theorem cover_pure_leaf_grid_with_upper_holes {p : ℕ} [NeZero p] (pOdd : p % 2
           exact Set.mem_iUnion.mpr ⟨x.2,Or.inl (Or.inl
             ⟨x.1.1,⟨hh,nonzeroMid _ _ hh (hP.symm ▸ hx)⟩,hP⟩)⟩
       · by_cases hl : x.1.2 = -1
-        · exact Or.inl (Or.inr (Set.mem_iUnion.mpr
-            ⟨x.2+k,Or.inl (Or.inr ⟨x.1.1,Set.mem_univ _,Prod.ext (Prod.ext rfl hl.symm) (by simp [point])⟩)⟩))
+        · have hP : point (-1) ((x.2+k)-k) x.1.1 = x :=
+            Prod.ext (Prod.ext rfl hl.symm) (by simp [point])
+          exact Or.inl (Or.inr (Set.mem_iUnion.mpr
+            ⟨x.2+k,Or.inl (Or.inr ⟨x.1.1,fun h => hxH (hP ▸ h),hP⟩)⟩))
         · by_cases hr : x.1.2 = 1
           · have hP : point 1 ((x.2-k)+k) x.1.1 = x := Prod.ext (Prod.ext rfl hr.symm) (by simp [point])
             exact Or.inl (Or.inr (Set.mem_iUnion.mpr
               ⟨x.2-k,Or.inr ⟨x.1.1,fun h => hxH (hP ▸ h),hP⟩⟩))
           · exact Or.inr ⟨⟨hy,hl,hr⟩,hxH⟩
     · rintro ((hx | hx) | ⟨hx,hxH⟩)
-      · refine ⟨?_,fun he => (holeRows _ he).1 hx.1⟩
+      · refine ⟨?_,fun he => holeRows _ he hx.1⟩
         obtain ⟨_,⟨q,hq,rfl⟩,hn⟩ := hx.2
         have hP : x = point 0 x.2 x.1.1 := Prod.ext (Prod.ext rfl hx.1) rfl
         exact ⟨q,hTail q hq,fun he => hn ((tailTest _ _ _ hq).symm.trans
           ((congrArg (fun y => B y q) hP).symm.trans he))⟩
       · obtain ⟨h,hh⟩ := Set.mem_iUnion.mp hx
-        rcases hh with (⟨a,ha,rfl⟩ | ⟨a,_,rfl⟩) | ⟨a,ha,rfl⟩
-        · exact ⟨⟨V,hV,ha.2⟩,fun he => (holeRows _ he).1 rfl⟩
-        · exact ⟨⟨U,hU,testU _ _ _ hNegOne⟩,fun he => (holeRows _ he).2 rfl⟩
+        rcases hh with (⟨a,ha,rfl⟩ | ⟨a,ha,rfl⟩) | ⟨a,ha,rfl⟩
+        · exact ⟨⟨V,hV,ha.2⟩,fun he => holeRows _ he rfl⟩
+        · exact ⟨⟨U,hU,testU _ _ _ hNegOne⟩,ha⟩
         · exact ⟨⟨U,hU,testU _ _ _ one_ne_zero⟩,ha⟩
       · exact ⟨⟨U,hU,testU _ _ _ hx.1⟩,hxH⟩
   have disYN : Disjoint Y N := by
@@ -264,6 +309,35 @@ theorem cover_pure_leaf_grid_with_upper_holes {p : ℕ} [NeZero p] (pOdd : p % 2
   change HasCover R (active B Q \ holes)
   rw [hWhole]
   exact (hY.union hN disYN).union hZ (outside.mono_right Set.sdiff_subset)
+
+set_option maxHeartbeats 3000000 in
+/-- A pure horizontal direction and its only transverse neighbor can be
+removed together. All other directions stay on the middle row, where
+their tests factor through the spectator group. -/
+theorem cover_pure_leaf_grid_with_upper_holes {p : ℕ} [NeZero p] (pOdd : p % 2 = 1) (pLarge : 2 < p)
+    {H C : Type*} [AddCommGroup H] [AddCommGroup C]
+    (B : Pairing (Grid p × H) C) (alt : ∀ x,B x x = 0)
+    (D : Pairing H C) (k : H) (T : Set (Grid p × H))
+    (negT : ∀ q ∈ T,-q ∈ T)
+    (lane : ∀ q ∈ T,q.1.2 = 0)
+    (tailTest : ∀ x h q,q ∈ T → B ((x,0),h) q = D h q.2)
+    (zeroU : ∀ x h,B ((x,0),h) ((1,0),0) = 0)
+    (testU : ∀ x y h,y ≠ 0 → B ((x,y),h) ((1,0),0) ≠ 0)
+    (testV : ∀ h,(∀ x,B ((x,0),h) ((0,1),k) ≠ 0) ∨
+      ∃ a,∀ x,B ((x,0),h) ((0,1),k) = 0 ↔ x = a)
+    (tailCover : HasCover (directionStep D (Prod.snd '' T)) (active D (Prod.snd '' T)))
+    (holes : Set (Grid p × H))
+    (holeRows : ∀ x ∈ holes,x.1.2 ≠ 0 ∧ x.1.2 ≠ -1)
+    (compatible : ∀ h a,((a,1),h+k) ∈ holes →
+      (∀ x,B ((x,0),h) ((0,1),k) ≠ 0) ∨
+      (∀ x,B ((x,0),h) ((0,1),k) = 0 ↔ x = a))
+    (oneHole : ∀ x ∈ holes,∀ y ∈ holes,x.1.2 = y.1.2 → x.2 = y.2 → x = y) :
+    HasCover (directionStep B (adjoinSigned ((1,0),0) (adjoinSigned ((0,1),k) T)))
+      (active B (adjoinSigned ((1,0),0) (adjoinSigned ((0,1),k) T)) \ holes) :=
+  cover_pure_leaf_grid_with_compatible_side_holes pOdd pLarge B alt D k T negT lane tailTest
+    zeroU testU testV tailCover holes (fun x hx => (holeRows x hx).1) compatible
+    (fun _ _ ha => ((holeRows _ ha).2 rfl).elim)
+    (fun _ _ _ _ hb => ((holeRows _ hb).2 rfl).elim) oneHole
 
 set_option maxHeartbeats 1000000 in
 theorem cover_pure_leaf_grid_avoiding {p : ℕ} [NeZero p] (pOdd : p % 2 = 1) (pLarge : 2 < p)
@@ -308,3 +382,5 @@ end NonorthogonalSums
 #print axioms NonorthogonalSums.cover_pure_leaf_grid_with_upper_holes
 #print axioms NonorthogonalSums.cover_pure_leaf_grid_avoiding
 #print axioms NonorthogonalSums.cover_pure_leaf_grid
+
+#print axioms NonorthogonalSums.cover_pure_leaf_grid_with_compatible_side_holes

@@ -40,18 +40,19 @@ theorem preimage_signed_family_equiv {J W : Type*} [AddCommGroup J] [AddCommGrou
     · exact Or.inr (Or.inl h)
     · exact Or.inr (Or.inr ⟨e q,hq,(map_neg e q).symm⟩)
 set_option maxHeartbeats 2000000 in
-/-- Split off the plane determined by a pure leaf and its neighbor.
-The remaining directions have zero transverse coordinate, and their
-pairings are unchanged on the orthogonal complement. -/
-theorem cover_product_pure_leaf_compatible_family_preserving [Finite G] [Finite K] {p r : ℕ}
+/-- The additional directions may use either sign of the principal transverse
+level. Equal second pairings on opposite sides are allowed when they vanish. -/
+theorem cover_product_pure_leaf_two_sided_family_preserving [Finite G] [Finite K] {p r : ℕ}
     (hp : p.Prime) (hpOdd : p % 2 = 1) (hG : ∀ x : G,p • x = 0)
     (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
     (hAltB : ∀ x,B x x = 0) (hAltD : ∀ x,D x x = 0)
     (u : G) (v : G × K) (T : Set (G × K)) (negT : ∀ q ∈ T,-q ∈ T)
     (hPair : B u v.1 ≠ 0) (hLeaf : ∀ q ∈ T,B q.1 u = 0)
     (W : Set (G × K))
-    (hExtra : ∀ q ∈ W,B u q.1 ≠ 0 ∧ B u q.1 ≠ -(B u v.1))
-    (compatible : ∀ q ∈ W, B u q.1 = B u v.1 → B q.1 v.1 = 0 ∨ D q.2 v.2 ≠ 0)
+    (hExtra : ∀ q ∈ W,B u q.1 ≠ 0)
+    (compatible : ∀ q ∈ W, (B u q.1 = B u v.1 ∨ B u q.1 = -(B u v.1)) → B q.1 v.1 = 0 ∨ D q.2 v.2 ≠ 0)
+    (compatibleReads : ∀ a ∈ W, ∀ b ∈ W, B u a.1 = B u v.1 → B u b.1 = -(B u v.1) →
+      D a.2 v.2 = D b.2 v.2 → D a.2 v.2 = 0)
     (hDistinct : Set.InjOn (fun q : G × K => B u q.1) W)
     (rest : ∀ (L : AddSubgroup G) (f : (G × K) →+ (L × K)),
       (∀ q, (f q).2 = q.2) →
@@ -155,29 +156,31 @@ theorem cover_product_pure_leaf_compatible_family_preserving [Finite G] [Finite 
       _ = _ := hColumn x
   have hAxisValue : B u v.1 = φ (1 : ZMod p) := by
     simpa only [hE₂] using hValue V
-  have hOuter (x : Grid p × (L × K)) (hx : x ∈ E ⁻¹' W) :
-      x.1.2 ≠ 0 ∧ x.1.2 ≠ -1 := by
-    obtain ⟨h0,hn⟩ := hExtra (E x) hx
-    exact ⟨fun h => h0 ((hValue x).trans ((congrArg φ h).trans (map_zero φ))),
-      fun h => hn ((hValue x).trans ((congrArg φ h).trans
-        ((map_neg φ 1).trans (congrArg Neg.neg hAxisValue.symm))))⟩
+  have hOuter (x : Grid p × (L × K)) (hx : x ∈ E ⁻¹' W) : x.1.2 ≠ 0 := by
+    intro he
+    exact hExtra (E x) hx ((hValue x).trans ((congrArg φ he).trans (map_zero φ)))
+  have posValue (a : Grid p × (L × K)) (ha : a.1.2 = 1) : B u (E a).1 = B u v.1 :=
+    (hValue a).trans ((congrArg φ ha).trans hAxisValue.symm)
+  have negValue (a : Grid p × (L × K)) (ha : a.1.2 = -1) : B u (E a).1 = -(B u v.1) :=
+    (hValue a).trans ((congrArg φ ha).trans ((map_neg φ 1).trans (congrArg Neg.neg hAxisValue.symm)))
   have vRoot (x : ZMod p) (h : L × K) (hz : P' ((x,0),h) V = 0) : x = 0 := by
     rw [hProbe] at hz
     exact hφ ((congrArg Prod.fst hz).trans (map_zero φ).symm)
-  have hCompatible (a : Grid p × (L × K)) (ha : a ∈ E ⁻¹' W) (hy : a.1.2 = 1)
-      (x : ZMod p) (h : L × K) (hz : P' ((x,0),h) V = 0) :
-      (∀ z, P' ((z,0),h+a.2-k) V ≠ 0) ∨
-      (∀ z, P' ((z,0),h+a.2-k) V = 0 ↔ z = x+a.1.1) := by
-    have sameValue : B u (E a).1 = B u v.1 :=
-      (hValue a).trans ((congrArg φ hy).trans hAxisValue.symm)
-    rcases compatible (E a) ha sameValue with hv | hv
-    · have hColumnX : (P' a V).1 = φ a.1.1 := by rw [hP]; simp [V,k]
-      have hMatch : (P' a V).1 = 0 := by
-        change B (E a).1 (E V).1 = 0
-        rwa [hE₂]
-      have ha0 : a.1.1 = 0 := hφ (hColumnX.symm.trans (hMatch.trans (map_zero φ).symm))
+  have alignedColumn (a : Grid p × (L × K)) (ha : B (E a).1 v.1 = 0) : a.1.1 = 0 := by
+    have hColumnX : (P' a V).1 = φ a.1.1 := by rw [hP]; simp [V,k]
+    have hMatch : (P' a V).1 = 0 := by
+      change B (E a).1 (E V).1 = 0
+      rwa [hE₂]
+    exact hφ (hColumnX.symm.trans (hMatch.trans (map_zero φ).symm))
+  have sideFits (a : Grid p × (L × K)) (ha : a ∈ E ⁻¹' W)
+      (same : B u (E a).1 = B u v.1 ∨ B u (E a).1 = -(B u v.1))
+      (x : ZMod p) (h offset : L × K) (hz : P' ((x,0),h) V = 0) (hOff : D offset.2 v.2 = 0) :
+      (∀ z, P' ((z,0),h+a.2+offset) V ≠ 0) ∨
+      (∀ z, P' ((z,0),h+a.2+offset) V = 0 ↔ z = x+a.1.1) := by
+    rcases compatible (E a) ha same with hv | hv
+    · have ha0 := alignedColumn a hv
       have hx0 := vRoot x h hz
-      rcases testV (h+a.2-k) with full | ⟨c,hc⟩
+      rcases testV (h+a.2+offset) with full | ⟨c,hc⟩
       · exact Or.inl full
       · have hc0 : c = 0 := vRoot _ _ ((hc c).mpr rfl)
         exact Or.inr (fun z => by rw [hc z,hc0,hx0,ha0,zero_add])
@@ -186,10 +189,55 @@ theorem cover_product_pure_leaf_compatible_family_preserving [Finite G] [Finite 
       intro z he
       rw [hProbe] at hz he
       have hv0 : D h.2 v.2 = 0 := congrArg Prod.snd hz
-      have hEval : D (h.2+a.2.2-v.2) v.2 = 0 := congrArg Prod.snd he
-      exact hv (by
-        simpa only [sub_eq_add_neg,map_add,map_neg,AddMonoidHom.add_apply,
-          AddMonoidHom.neg_apply,hv0,hAltD,neg_zero,zero_add,add_zero] using hEval)
+      have hEval : D (h.2+a.2.2+offset.2) v.2 = 0 := congrArg Prod.snd he
+      exact hv (by simpa only [map_add, AddMonoidHom.add_apply, hOff, hv0, zero_add, add_zero] using hEval)
+  have hUp (a : Grid p × (L × K)) (ha : a ∈ E ⁻¹' W) (level : a.1.2 = 1)
+      (x : ZMod p) (h : L × K) (hz : P' ((x,0),h) V = 0) :
+      (∀ z, P' ((z,0),h+a.2-k) V ≠ 0) ∨
+      (∀ z, P' ((z,0),h+a.2-k) V = 0 ↔ z = x+a.1.1) := by
+    simpa only [sub_eq_add_neg] using
+      sideFits a ha (Or.inl (posValue a level)) x h (-k) hz (by simp [k,hAltD])
+  have hLow (a : Grid p × (L × K)) (ha : a ∈ E ⁻¹' W) (level : a.1.2 = -1)
+      (x : ZMod p) (h : L × K) (hz : P' ((x,0),h) V = 0) :
+      (∀ z, P' ((z,0),h+a.2+k) V ≠ 0) ∨
+      (∀ z, P' ((z,0),h+a.2+k) V = 0 ↔ z = x+a.1.1) :=
+    sideFits a ha (Or.inr (negValue a level)) x h k hz (hAltD v.2)
+  have hCoincident (a : Grid p × (L × K)) (ha : a ∈ E ⁻¹' W)
+      (b : Grid p × (L × K)) (hb : b ∈ E ⁻¹' W)
+      (aUp : a.1.2 = 1) (bLow : b.1.2 = -1)
+      (x : ZMod p) (g : L × K) (y : ZMod p) (h : L × K)
+      (hx : P' ((x,0),g) V = 0) (hy : P' ((y,0),h) V = 0)
+      (he : g+a.2-k = h+b.2+k) :
+      x+a.1.1 = y+b.1.1 ∧ (∀ z, P' ((z,0),g+a.2-k) V = 0 ↔ z = x+a.1.1) := by
+    have hg : D g.2 v.2 = 0 := congrArg Prod.snd ((hProbe x g).symm.trans hx)
+    have hh : D h.2 v.2 = 0 := congrArg Prod.snd ((hProbe y h).symm.trans hy)
+    have hEq := congrArg (fun t : L × K => D t.2 v.2) he
+    change D (g.2+a.2.2-v.2) v.2 = D (h.2+b.2.2+v.2) v.2 at hEq
+    have sameRead : D a.2.2 v.2 = D b.2.2 v.2 := by
+      simpa only [sub_eq_add_neg, map_add, map_neg, AddMonoidHom.add_apply,
+        AddMonoidHom.neg_apply, hg, hh, hAltD, neg_zero, zero_add, add_zero] using hEq
+    have leftZero : D a.2.2 v.2 = 0 :=
+      compatibleReads (E a) ha (E b) hb (posValue a aUp) (negValue b bLow) sameRead
+    have rightZero := sameRead.symm.trans leftZero
+    have colA := alignedColumn a
+      ((compatible (E a) ha (Or.inl (posValue a aUp))).resolve_right (fun h => h leftZero))
+    have colB := alignedColumn b
+      ((compatible (E b) hb (Or.inr (negValue b bLow))).resolve_right (fun h => h rightZero))
+    have hx0 := vRoot x g hx
+    have hy0 := vRoot y h hy
+    refine ⟨by rw [hx0,hy0,colA,colB], ?_⟩
+    have hAnchor : D (g+a.2-k).2 v.2 = 0 := by
+      change D (g.2+a.2.2-v.2) v.2 = 0
+      simp only [sub_eq_add_neg, map_add, map_neg, AddMonoidHom.add_apply,
+        AddMonoidHom.neg_apply, hg, leftZero, hAltD, neg_zero, add_zero]
+    intro z
+    rw [hProbe, hAnchor, hx0, colA, zero_add]
+    constructor
+    · intro hz
+      exact hφ ((congrArg Prod.fst hz).trans (map_zero φ).symm)
+    · rintro rfl
+      rw [map_zero]
+      rfl
   have hInj : Set.InjOn (fun x : Grid p × (L × K) => x.1.2) (E ⁻¹' W) := by
     intro a ha b hb he
     apply E.injective
@@ -198,8 +246,34 @@ theorem cover_product_pure_leaf_compatible_family_preserving [Finite G] [Finite 
   apply cover_via_addEquiv E P P'
     (adjoinSignedFamily W (adjoinSigned (u,0) (adjoinSigned v T))) (fun _ _ => rfl)
   rw [preimage_signed_family_equiv,hQ]
-  exact cover_grid_with_compatible_transverse_family hpOdd pLarge P' hAltP R k T' hNeg hLane
-    middle zeroU testU testV hRest (E ⁻¹' W) hOuter hCompatible hInj
+  exact cover_grid_with_transverse_family_both_sides hpOdd pLarge P' hAltP R k T' hNeg hLane
+    middle zeroU testU testV hRest (E ⁻¹' W) hOuter hUp hLow hCoincident hInj
+
+set_option maxHeartbeats 2000000 in
+/-- Split off the plane determined by a pure leaf and its neighbor.
+The remaining directions have zero transverse coordinate, and their
+pairings are unchanged on the orthogonal complement. -/
+theorem cover_product_pure_leaf_compatible_family_preserving [Finite G] [Finite K] {p r : ℕ}
+    (hp : p.Prime) (hpOdd : p % 2 = 1) (hG : ∀ x : G,p • x = 0)
+    (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
+    (hAltB : ∀ x,B x x = 0) (hAltD : ∀ x,D x x = 0)
+    (u : G) (v : G × K) (T : Set (G × K)) (negT : ∀ q ∈ T,-q ∈ T)
+    (hPair : B u v.1 ≠ 0) (hLeaf : ∀ q ∈ T,B q.1 u = 0)
+    (W : Set (G × K))
+    (hExtra : ∀ q ∈ W,B u q.1 ≠ 0 ∧ B u q.1 ≠ -(B u v.1))
+    (compatible : ∀ q ∈ W, B u q.1 = B u v.1 → B q.1 v.1 = 0 ∨ D q.2 v.2 ≠ 0)
+    (hDistinct : Set.InjOn (fun q : G × K => B u q.1) W)
+    (rest : ∀ (L : AddSubgroup G) (f : (G × K) →+ (L × K)),
+      (∀ q, (f q).2 = q.2) →
+      (∀ q ∈ T,∀ z ∈ T, B (f q).1.1 (f z).1.1 = B q.1 z.1) →
+      HasCover (directionStep (productPairing (pullPairing B L.subtype) D) (f '' T))
+        (active (productPairing (pullPairing B L.subtype) D) (f '' T))) :
+    HasCover (directionStep (productPairing B D) (adjoinSignedFamily W (adjoinSigned (u,0) (adjoinSigned v T))))
+      (active (productPairing B D) (adjoinSignedFamily W (adjoinSigned (u,0) (adjoinSigned v T)))) :=
+  cover_product_pure_leaf_two_sided_family_preserving hp hpOdd hG B D hAltB hAltD
+    u v T negT hPair hLeaf W (fun a ha => (hExtra a ha).1)
+    (fun a ha he => he.elim (compatible a ha) (fun hn => ((hExtra a ha).2 hn).elim))
+    (fun _ _ b hb _ hn => ((hExtra b hb).2 hn).elim) hDistinct rest
 
 theorem cover_product_pure_leaf_aligned_family_preserving [Finite G] [Finite K] {p r : ℕ}
     (hp : p.Prime) (hpOdd : p % 2 = 1) (hG : ∀ x : G,p • x = 0)
@@ -584,3 +658,5 @@ end NonorthogonalSums
 #print axioms NonorthogonalSums.mo_482432_two_prime_with_two_distinct_neighbors
 #print axioms NonorthogonalSums.cover_product_pure_leaf_aligned_family_preserving
 #print axioms NonorthogonalSums.cover_product_pure_leaf_compatible_family_preserving
+
+#print axioms NonorthogonalSums.cover_product_pure_leaf_two_sided_family_preserving

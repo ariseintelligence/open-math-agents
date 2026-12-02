@@ -29,9 +29,10 @@ universe u v
 variable {G : Type u} {K : Type v} [AddCommGroup G] [AddCommGroup K]
 
 set_option maxHeartbeats 1700000 in
-/-- Removing a pure direction and an aligned family of its neighbors
-preserves both pairing matrices among the remaining directions. -/
-theorem cover_product_with_compatible_neighbors_preserving [Finite G] [Finite K] {p r : ℕ}
+/-- Opposite signed levels may share a first-prime magnitude when
+coincident reservations correspond to a common inactive column.
+The tail retains both original pairing matrices. -/
+theorem cover_product_with_two_sided_neighbors_preserving [Finite G] [Finite K] {p r : ℕ}
     (hp : p.Prime) (hpo : p % 2 = 1)
     (hG : ∀ x : G, p • x = 0) (hK : ∀ y : K, r • y = 0)
     (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
@@ -40,8 +41,10 @@ theorem cover_product_with_compatible_neighbors_preserving [Finite G] [Finite K]
     (hPair : B u.1 v.1 ≠ 0) (tailOrth : ∀ a ∈ T, B a.1 u.1 = 0)
     (hV : D u.2 v.2 = 0) (hOrth : ∀ a ∈ T, D u.2 a.2 = 0)
     (W : Set (G × K))
-    (outer : ∀ a ∈ W, B u.1 a.1 ≠ 0 ∧ B u.1 a.1 ≠ -(B u.1 v.1))
-    (compatible : ∀ a ∈ W, B u.1 a.1 = B u.1 v.1 → B a.1 v.1 = 0 ∨ D a.2 v.2 ≠ 0)
+    (outer : ∀ a ∈ W, B u.1 a.1 ≠ 0)
+    (compatible : ∀ a ∈ W, (B u.1 a.1 = B u.1 v.1 ∨ B u.1 a.1 = -(B u.1 v.1)) → B a.1 v.1 = 0 ∨ D a.2 v.2 ≠ 0)
+    (compatibleReads : ∀ a ∈ W, ∀ b ∈ W, B u.1 a.1 = B u.1 v.1 → B u.1 b.1 = -(B u.1 v.1) →
+      D a.2 v.2 = D b.2 v.2 → D a.2 v.2 = 0)
     (distinct : Set.InjOn (fun a : G × K => B u.1 a.1) W)
     (orthW : ∀ a ∈ W, D u.2 a.2 = 0)
     (rest : ∀ (L : AddSubgroup G) (K' : Type v) [AddCommGroup K'] [Finite K'],
@@ -85,10 +88,10 @@ theorem cover_product_with_compatible_neighbors_preserving [Finite G] [Finite K]
     rintro _ ⟨a,ha,rfl⟩
     rw [hFst a (Or.inl (Or.inl ha))]
     exact tailOrth a ha
-  have hfOuter : ∀ a ∈ f '' W,B u.1 a.1 ≠ 0 ∧ B u.1 a.1 ≠ -(B u.1 (f v).1) := by
+  have hfOuter : ∀ a ∈ f '' W,B u.1 a.1 ≠ 0 := by
     rintro _ ⟨a,ha,rfl⟩
     simpa only [hFst a (Or.inr (Or.inl ha)),hFst v vQ] using outer a ha
-  have hfCompatible : ∀ a ∈ f '' W, B u.1 a.1 = B u.1 (f v).1 →
+  have hfCompatible : ∀ a ∈ f '' W, (B u.1 a.1 = B u.1 (f v).1 ∨ B u.1 a.1 = -(B u.1 (f v).1)) →
       B a.1 (f v).1 = 0 ∨ D' a.2 (f v).2 ≠ 0 := by
     rintro _ ⟨a,ha,rfl⟩ he
     have inQ : a ∈ Q := Or.inr (Or.inl ha)
@@ -96,12 +99,19 @@ theorem cover_product_with_compatible_neighbors_preserving [Finite G] [Finite K]
     rcases compatible a ha he with hp | hr
     · exact Or.inl (by simpa only [hFst a inQ,hFst v vQ] using hp)
     · exact Or.inr (fun hz => hr ((hSecond a inQ v vQ).symm.trans hz))
+  have hfReads : ∀ a ∈ f '' W, ∀ b ∈ f '' W, B u.1 a.1 = B u.1 (f v).1 →
+      B u.1 b.1 = -(B u.1 (f v).1) → D' a.2 (f v).2 = D' b.2 (f v).2 → D' a.2 (f v).2 = 0 := by
+    rintro _ ⟨a,ha,rfl⟩ _ ⟨b,hb,rfl⟩ hPos hNegLevel
+    have aQ : a ∈ Q := Or.inr (Or.inl ha)
+    have bQ : b ∈ Q := Or.inr (Or.inl hb)
+    simp only [hFst a aQ, hFst b bQ, hFst v vQ] at hPos hNegLevel
+    simpa only [hSecond a aQ v vQ, hSecond b bQ v vQ] using compatibleReads a ha b hb hPos hNegLevel
   have hfDistinct : Set.InjOn (fun a : G × K' => B u.1 a.1) (f '' W) := by
     rintro _ ⟨a,ha,rfl⟩ _ ⟨b,hb,rfl⟩ he
     exact congrArg f (distinct ha hb (by
       simpa only [hFst a (Or.inr (Or.inl ha)),hFst b (Or.inr (Or.inl hb))] using he))
-  apply cover_product_pure_leaf_compatible_family_preserving hp hpo hG B D' hAltB hAltD'
-    u.1 (f v) (f '' T) hfSign hNonzero hLane (f '' W) hfOuter hfCompatible hfDistinct
+  apply cover_product_pure_leaf_two_sided_family_preserving hp hpo hG B D' hAltB hAltD'
+    u.1 (f v) (f '' T) hfSign hNonzero hLane (f '' W) hfOuter hfCompatible hfReads hfDistinct
   intro L g hSnd hFirst
   rw [Set.image_image]
   apply rest L K' hK' D' hAltD' (g ∘ f)
@@ -116,6 +126,37 @@ theorem cover_product_with_compatible_neighbors_preserving [Finite G] [Finite K]
     change D' (g (f a)).2 (g (f b)).2 = D a.2 b.2
     rw [hSnd,hSnd]
     exact hSecond _ (tailQ a ha) _ (tailQ b hb)
+
+set_option maxHeartbeats 1700000 in
+/-- Removing a pure direction and an aligned family of its neighbors
+preserves both pairing matrices among the remaining directions. -/
+theorem cover_product_with_compatible_neighbors_preserving [Finite G] [Finite K] {p r : ℕ}
+    (hp : p.Prime) (hpo : p % 2 = 1)
+    (hG : ∀ x : G, p • x = 0) (hK : ∀ y : K, r • y = 0)
+    (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
+    (hAltB : ∀ x, B x x = 0) (hAltD : ∀ x, D x x = 0)
+    (u v : G × K) (T : Set (G × K)) (hNegT : ∀ a ∈ T, -a ∈ T)
+    (hPair : B u.1 v.1 ≠ 0) (tailOrth : ∀ a ∈ T, B a.1 u.1 = 0)
+    (hV : D u.2 v.2 = 0) (hOrth : ∀ a ∈ T, D u.2 a.2 = 0)
+    (W : Set (G × K))
+    (outer : ∀ a ∈ W, B u.1 a.1 ≠ 0 ∧ B u.1 a.1 ≠ -(B u.1 v.1))
+    (compatible : ∀ a ∈ W, B u.1 a.1 = B u.1 v.1 → B a.1 v.1 = 0 ∨ D a.2 v.2 ≠ 0)
+    (distinct : Set.InjOn (fun a : G × K => B u.1 a.1) W)
+    (orthW : ∀ a ∈ W, D u.2 a.2 = 0)
+    (rest : ∀ (L : AddSubgroup G) (K' : Type v) [AddCommGroup K'] [Finite K'],
+      (∀ y : K', r • y = 0) →
+      ∀ (D' : Pairing K' (ZMod r)), (∀ y, D' y y = 0) →
+      ∀ f : G × K → L × K', (∀ a ∈ T, f (-a) = -(f a)) →
+      (∀ a ∈ T, ∀ b ∈ T, B (f a).1.1 (f b).1.1 = B a.1 b.1) →
+      (∀ a ∈ T, ∀ b ∈ T, D' (f a).2 (f b).2 = D a.2 b.2) →
+      HasCover (directionStep (productPairing (pullPairing B L.subtype) D') (f '' T))
+        (active (productPairing (pullPairing B L.subtype) D') (f '' T))) :
+    HasCover (directionStep (productPairing B D) (adjoinSignedFamily W (adjoinSigned u (adjoinSigned v T))))
+      (active (productPairing B D) (adjoinSignedFamily W (adjoinSigned u (adjoinSigned v T)))) :=
+  cover_product_with_two_sided_neighbors_preserving hp hpo hG hK B D hAltB hAltD
+    u v T hNegT hPair tailOrth hV hOrth W (fun a ha => (outer a ha).1)
+    (fun a ha he => he.elim (compatible a ha) (fun hn => ((outer a ha).2 hn).elim))
+    (fun _ _ b hb _ hn => ((outer b hb).2 hn).elim) distinct orthW rest
 
 theorem cover_product_with_aligned_neighbors_preserving [Finite G] [Finite K] {p r : ℕ}
     (hp : p.Prime) (hpo : p % 2 = 1)
@@ -490,3 +531,5 @@ end NonorthogonalSums
 #print axioms NonorthogonalSums.cover_product_with_compatible_neighbors_preserving
 
 #print axioms NonorthogonalSums.cover_product_with_shifted_family_with_probes_preserving
+
+#print axioms NonorthogonalSums.cover_product_with_two_sided_neighbors_preserving

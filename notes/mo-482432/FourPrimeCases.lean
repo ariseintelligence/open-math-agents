@@ -25,7 +25,7 @@ variable {G K : Type*} [AddCommGroup G] [AddCommGroup K] {p r : ℕ}
 def productSupport (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r)) (u v : G × K) : Fin 3 :=
   supportColor (B u.1 v.1) (D u.2 v.2)
 
-private def revaluePairing {A C D : Type*} [AddCommGroup A] [AddCommGroup C] [AddCommGroup D]
+def revaluePairing {A C D : Type*} [AddCommGroup A] [AddCommGroup C] [AddCommGroup D]
     (f : C →+ D) (B : Pairing A C) : Pairing A D where
   toFun x := f.comp (B x)
   map_zero' := by ext y; simp

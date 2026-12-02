@@ -10,7 +10,7 @@ variable {G K : Type*} [AddCommGroup G] [AddCommGroup K]
 set_option maxHeartbeats 2200000 in
 /-- Directions with the same nonzero transverse coordinate and a nonzero mutual
 first-prime pairing can be removed together using the shifted row cover. -/
-theorem cover_product_pure_leaf_shifted_neighbor_odd [Finite G] [Finite K] {p r : ℕ}
+theorem cover_product_pure_leaf_shifted_neighbor_preserving [Finite G] [Finite K] {p r : ℕ}
     (hp : p.Prime) (hpOdd : p % 2 = 1)
     (hG : ∀ x : G, p • x = 0)
     (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
@@ -19,6 +19,7 @@ theorem cover_product_pure_leaf_shifted_neighbor_odd [Finite G] [Finite K] {p r 
     (hPair : B u v.1 ≠ 0) (hLeaf : ∀ q ∈ T, B q.1 u = 0)
     (hSame : B u w.1 = B u v.1) (hShift : B w.1 v.1 ≠ 0)
     (rest : ∀ (L : AddSubgroup G) (f : (G × K) →+ (L × K)),
+      (∀ q, (f q).2 = q.2) →
       (∀ q ∈ T, ∀ z ∈ T, B (f q).1.1 (f z).1.1 = B q.1 z.1) →
       HasCover (directionStep (productPairing (pullPairing B L.subtype) D) (f '' T))
         (active (productPairing (pullPairing B L.subtype) D) (f '' T))) :
@@ -70,7 +71,7 @@ theorem cover_product_pure_leaf_shifted_neighbor_odd [Finite G] [Finite K] {p r 
       · rintro ⟨q,hq,rfl⟩
         exact ⟨E.symm q,by change E (E.symm q) ∈ T; rwa [E.apply_symm_apply],rfl⟩
     rw [hImage]
-    apply rest L F
+    apply rest L F (fun q => rfl)
     intro q hq w hw
     have hq0 : (E.symm q).1.2 = 0 := hLane _ (by change E (E.symm q) ∈ T; rwa [E.apply_symm_apply])
     have hw0 : (E.symm w).1.2 = 0 := hLane _ (by change E (E.symm w) ∈ T; rwa [E.apply_symm_apply])
@@ -196,6 +197,23 @@ theorem cover_product_pure_leaf_shifted_neighbor_odd [Finite G] [Finite K] {p r 
   · exact cover_grid_with_shifted_neighbor hpOdd (by omega) P' hAltP R k l b hb T' hNeg hLane
       middle zeroU testU testV testW hRest
 
+theorem cover_product_pure_leaf_shifted_neighbor_odd [Finite G] [Finite K] {p r : ℕ}
+    (hp : p.Prime) (hpOdd : p % 2 = 1)
+    (hG : ∀ x : G, p • x = 0)
+    (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
+    (hAltB : ∀ x, B x x = 0) (hAltD : ∀ x, D x x = 0)
+    (u : G) (v w : G × K) (T : Set (G × K)) (negT : ∀ q ∈ T, -q ∈ T)
+    (hPair : B u v.1 ≠ 0) (hLeaf : ∀ q ∈ T, B q.1 u = 0)
+    (hSame : B u w.1 = B u v.1) (hShift : B w.1 v.1 ≠ 0)
+    (rest : ∀ (L : AddSubgroup G) (f : (G × K) →+ (L × K)),
+      (∀ q ∈ T, ∀ z ∈ T, B (f q).1.1 (f z).1.1 = B q.1 z.1) →
+      HasCover (directionStep (productPairing (pullPairing B L.subtype) D) (f '' T))
+        (active (productPairing (pullPairing B L.subtype) D) (f '' T))) :
+    HasCover (directionStep (productPairing B D) (adjoinSigned w (adjoinSigned (u,0) (adjoinSigned v T))))
+      (active (productPairing B D) (adjoinSigned w (adjoinSigned (u,0) (adjoinSigned v T)))) :=
+  cover_product_pure_leaf_shifted_neighbor_preserving hp hpOdd hG B D hAltB hAltD u v w T negT hPair
+    hLeaf hSame hShift (fun L f _ => rest L f)
+
 theorem cover_product_pure_leaf_shifted_neighbor [Finite G] [Finite K] {p r : ℕ}
     (hp : p.Prime) (hpOdd : p % 2 = 1) (_pLarge : 3 < p)
     (hG : ∀ x : G, p • x = 0)
@@ -217,3 +235,4 @@ end NonorthogonalSums
 
 #print axioms NonorthogonalSums.cover_product_pure_leaf_shifted_neighbor
 #print axioms NonorthogonalSums.cover_product_pure_leaf_shifted_neighbor_odd
+#print axioms NonorthogonalSums.cover_product_pure_leaf_shifted_neighbor_preserving

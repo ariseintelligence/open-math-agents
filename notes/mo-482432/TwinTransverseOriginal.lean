@@ -5,7 +5,7 @@ namespace NonorthogonalSums
 
 variable {G K : Type*} [AddCommGroup G] [AddCommGroup K]
 
-private theorem swap_adjoined_directions {X : Type*} [AddCommGroup X]
+theorem swap_adjoined_directions {X : Type*} [AddCommGroup X]
     (u w : X) (T : Set X) :
     adjoinSigned u (adjoinSigned w T) = adjoinSigned w (adjoinSigned u T) := by
   ext x

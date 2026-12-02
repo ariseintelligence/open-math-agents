@@ -31,7 +31,7 @@ set_option maxHeartbeats 1300000 in
 /-- If only the listed neighbors pair with the pure direction, and
 their first-prime pairing values are distinct with no extra neighbor
 having the chosen axis value or its negative, remove all of them. -/
-theorem cover_product_with_distinct_neighbors [Finite G] [Finite K] {p r l : ℕ}
+theorem cover_product_with_aligned_neighbors [Finite G] [Finite K] {p r l : ℕ}
     (hp : p.Prime) (hr : r.Prime) (cop : p.Coprime r) (hpo : p % 2 = 1) (hro : r % 2 = 1)
     (hG : ∀ x : G,p • x = 0) (hK : ∀ y : K,r • y = 0)
     (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
@@ -40,7 +40,8 @@ theorem cover_product_with_distinct_neighbors [Finite G] [Finite K] {p r l : ℕ
     (hPair : B u.1 v.1 ≠ 0) (tailOrth : ∀ i,B (q i).1 u.1 = 0)
     (hV : D u.2 v.2 = 0) (hOrth : ∀ i,D u.2 (q i).2 = 0)
     (W : Set (G × K))
-    (outer : ∀ a ∈ W,B u.1 a.1 ≠ 0 ∧ B u.1 a.1 ≠ B u.1 v.1 ∧ B u.1 a.1 ≠ -(B u.1 v.1))
+    (outer : ∀ a ∈ W,B u.1 a.1 ≠ 0 ∧ B u.1 a.1 ≠ -(B u.1 v.1))
+    (aligned : ∀ a ∈ W,B u.1 a.1 = B u.1 v.1 → B a.1 v.1 = 0)
     (distinct : Set.InjOn (fun a : G × K => B u.1 a.1) W)
     (orthW : ∀ a ∈ W,D u.2 a.2 = 0) :
     HasCover (directionStep (productPairing B D)
@@ -86,16 +87,19 @@ theorem cover_product_with_distinct_neighbors [Finite G] [Finite K] {p r l : ℕ
     obtain ⟨i,rfl | rfl⟩ := ha
     · exact tailOrth i
     · simpa only [Prod.fst_neg,map_neg,AddMonoidHom.neg_apply,neg_eq_zero] using tailOrth i
-  have hfOuter : ∀ a ∈ f '' W,B u.1 a.1 ≠ 0 ∧ B u.1 a.1 ≠ B u.1 (f v).1 ∧
-      B u.1 a.1 ≠ -(B u.1 (f v).1) := by
+  have hfOuter : ∀ a ∈ f '' W,B u.1 a.1 ≠ 0 ∧ B u.1 a.1 ≠ -(B u.1 (f v).1) := by
     rintro _ ⟨a,ha,rfl⟩
     simpa only [hFst a (Or.inr (Or.inl ha)),hFst v vQ] using outer a ha
+  have hfAligned : ∀ a ∈ f '' W, B u.1 a.1 = B u.1 (f v).1 → B a.1 (f v).1 = 0 := by
+    rintro _ ⟨a,ha,rfl⟩ he
+    simp only [hFst a (Or.inr (Or.inl ha)),hFst v vQ] at he ⊢
+    exact aligned a ha he
   have hfDistinct : Set.InjOn (fun a : G × K' => B u.1 a.1) (f '' W) := by
     rintro _ ⟨a,ha,rfl⟩ _ ⟨b,hb,rfl⟩ he
     exact congrArg f (distinct ha hb (by
       simpa only [hFst a (Or.inr (Or.inl ha)),hFst b (Or.inr (Or.inl hb))] using he))
-  apply cover_product_pure_leaf_transverse_family hp hpo hG B D' hAltB hAltD'
-    u.1 (f v) (f '' T) hfSign hNonzero hLane (f '' W) hfOuter hfDistinct
+  apply cover_product_pure_leaf_aligned_family hp hpo hG B D' hAltB hAltD'
+    u.1 (f v) (f '' T) hfSign hNonzero hLane (f '' W) hfOuter hfAligned hfDistinct
   intro L g _
   have hRemain : g '' (f '' T) = indexedSignedDirections (g ∘ f ∘ q) := by
     rw [Set.image_image]
@@ -106,21 +110,42 @@ theorem cover_product_with_distinct_neighbors [Finite G] [Finite K] {p r l : ℕ
   exact cover_product_at_most_four hp hr cop hpo hro (pullPairing B L.subtype) D'
     (fun z => hAltB z.1) hAltD' (g ∘ f ∘ q) hl
 
+set_option maxHeartbeats 1000000 in
+theorem cover_product_with_distinct_neighbors [Finite G] [Finite K] {p r l : ℕ}
+    (hp : p.Prime) (hr : r.Prime) (cop : p.Coprime r) (hpo : p % 2 = 1) (hro : r % 2 = 1)
+    (hG : ∀ x : G,p • x = 0) (hK : ∀ y : K,r • y = 0)
+    (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
+    (hAltB : ∀ x,B x x = 0) (hAltD : ∀ x,D x x = 0)
+    (u v : G × K) (q : Fin l → G × K) (hl : l ≤ 4)
+    (hPair : B u.1 v.1 ≠ 0) (tailOrth : ∀ i,B (q i).1 u.1 = 0)
+    (hV : D u.2 v.2 = 0) (hOrth : ∀ i,D u.2 (q i).2 = 0)
+    (W : Set (G × K))
+    (outer : ∀ a ∈ W,B u.1 a.1 ≠ 0 ∧ B u.1 a.1 ≠ B u.1 v.1 ∧ B u.1 a.1 ≠ -(B u.1 v.1))
+    (distinct : Set.InjOn (fun a : G × K => B u.1 a.1) W)
+    (orthW : ∀ a ∈ W,D u.2 a.2 = 0) :
+    HasCover (directionStep (productPairing B D)
+      (adjoinSignedFamily W (adjoinSigned u (adjoinSigned v (indexedSignedDirections q)))))
+      (active (productPairing B D)
+        (adjoinSignedFamily W (adjoinSigned u (adjoinSigned v (indexedSignedDirections q))))) := by
+  exact cover_product_with_aligned_neighbors hp hr cop hpo hro hG hK B D hAltB hAltD u v q hl
+    hPair tailOrth hV hOrth W (fun a ha => ⟨(outer a ha).1,(outer a ha).2.2⟩)
+    (fun a ha he => ((outer a ha).2.1 he).elim) distinct orthW
 open OMA.S_mo_482432
 
 set_option maxHeartbeats 1400000 in
 /-- The original inequality follows with arbitrarily many distinct
 transverse neighbors of a direction isolated in the second prime,
 as long as at most four other directions remain. -/
-theorem mo_482432_two_prime_with_distinct_neighbors {p r l n : ℕ}
+theorem mo_482432_two_prime_with_aligned_neighbors {p r l n : ℕ}
     (hp : p.Prime) (hr : r.Prime) (cop : p.Coprime r) (hpo : p % 2 = 1) (hro : r % 2 = 1)
     (P Q W : Finset (Vec (p*r) n)) (u v : Vec (p*r) n) (q : Fin l → Vec (p*r) n) (hl : l ≤ 4)
     (hQ : Q = W ∪ insert u (insert v (Finset.univ.image q)))
     (hPair : (ZMod.chineseRemainder cop (pairing u v)).1 ≠ 0)
     (tailOrth : ∀ i,(ZMod.chineseRemainder cop (pairing (q i) u)).1 = 0)
     (outer : ∀ a ∈ W,(ZMod.chineseRemainder cop (pairing u a)).1 ≠ 0 ∧
-      (ZMod.chineseRemainder cop (pairing u a)).1 ≠ (ZMod.chineseRemainder cop (pairing u v)).1 ∧
       (ZMod.chineseRemainder cop (pairing u a)).1 ≠ -(ZMod.chineseRemainder cop (pairing u v)).1)
+    (aligned : ∀ a ∈ W,(ZMod.chineseRemainder cop (pairing u a)).1 =
+      (ZMod.chineseRemainder cop (pairing u v)).1 → (ZMod.chineseRemainder cop (pairing a v)).1 = 0)
     (distinct : Set.InjOn (fun a => (ZMod.chineseRemainder cop (pairing u a)).1) (W : Set (Vec (p*r) n)))
     (hSecond : ∀ w ∈ Q,(ZMod.chineseRemainder cop (pairing u w)).2 = 0)
     (detect : ∀ x ∈ P,∃ w ∈ Q,pairing x w ≠ 0) :
@@ -197,7 +222,7 @@ theorem mo_482432_two_prime_with_distinct_neighbors {p r l n : ℕ}
     change HasCover (directionStep (productPairing B D) (e ⁻¹' adjoinSignedFamily (W : Set _)
       (adjoinSigned u (adjoinSigned v (indexedSignedDirections q))))) _
     rw [preimage_signed_family_equiv,hW,preimage_adjoinSigned_equiv,preimage_adjoinSigned_equiv,hPre]
-    apply cover_product_with_distinct_neighbors hp hr cop hpo hro
+    apply cover_product_with_aligned_neighbors hp hr cop hpo hro
       (fun x => funext (fun j => ZModModule.char_nsmul_eq_zero p (x j)))
       (fun x => funext (fun j => ZModModule.char_nsmul_eq_zero r (x j)))
       B D matrixPairing_alt matrixPairing_alt (F u) (F v) (F ∘ q) hl
@@ -206,6 +231,9 @@ theorem mo_482432_two_prime_with_distinct_neighbors {p r l n : ℕ}
       (F '' (W : Set (Vec (p*r) n)))
     · rintro _ ⟨a,ha,rfl⟩
       simpa only [first] using outer a ha
+    · rintro _ ⟨a,ha,rfl⟩ he
+      simp only [first] at he ⊢
+      exact aligned a ha he
     · rintro _ ⟨a,ha,rfl⟩ _ ⟨b,hb,rfl⟩ he
       exact congrArg F (distinct ha hb (by simpa only [first] using he))
     · rintro _ ⟨a,ha,rfl⟩
@@ -214,7 +242,26 @@ theorem mo_482432_two_prime_with_distinct_neighbors {p r l n : ℕ}
       rw [hQ]
       exact Finset.mem_union_left _ ha
 
+set_option maxHeartbeats 1000000 in
+theorem mo_482432_two_prime_with_distinct_neighbors {p r l n : ℕ}
+    (hp : p.Prime) (hr : r.Prime) (cop : p.Coprime r) (hpo : p % 2 = 1) (hro : r % 2 = 1)
+    (P Q W : Finset (Vec (p*r) n)) (u v : Vec (p*r) n) (q : Fin l → Vec (p*r) n) (hl : l ≤ 4)
+    (hQ : Q = W ∪ insert u (insert v (Finset.univ.image q)))
+    (hPair : (ZMod.chineseRemainder cop (pairing u v)).1 ≠ 0)
+    (tailOrth : ∀ i,(ZMod.chineseRemainder cop (pairing (q i) u)).1 = 0)
+    (outer : ∀ a ∈ W,(ZMod.chineseRemainder cop (pairing u a)).1 ≠ 0 ∧
+      (ZMod.chineseRemainder cop (pairing u a)).1 ≠ (ZMod.chineseRemainder cop (pairing u v)).1 ∧
+      (ZMod.chineseRemainder cop (pairing u a)).1 ≠ -(ZMod.chineseRemainder cop (pairing u v)).1)
+    (distinct : Set.InjOn (fun a => (ZMod.chineseRemainder cop (pairing u a)).1) (W : Set (Vec (p*r) n)))
+    (hSecond : ∀ w ∈ Q,(ZMod.chineseRemainder cop (pairing u w)).2 = 0)
+    (detect : ∀ x ∈ P,∃ w ∈ Q,pairing x w ≠ 0) :
+    P.card ≤ (values P Q).ncard := by
+  exact mo_482432_two_prime_with_aligned_neighbors hp hr cop hpo hro P Q W u v q hl hQ hPair tailOrth
+    (fun a ha => ⟨(outer a ha).1,(outer a ha).2.2⟩)
+    (fun a ha he => ((outer a ha).2.1 he).elim) distinct hSecond detect
 end NonorthogonalSums
 
+#print axioms NonorthogonalSums.cover_product_with_aligned_neighbors
 #print axioms NonorthogonalSums.cover_product_with_distinct_neighbors
+#print axioms NonorthogonalSums.mo_482432_two_prime_with_aligned_neighbors
 #print axioms NonorthogonalSums.mo_482432_two_prime_with_distinct_neighbors

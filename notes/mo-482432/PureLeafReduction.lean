@@ -43,14 +43,15 @@ set_option maxHeartbeats 2000000 in
 /-- Split off the plane determined by a pure leaf and its neighbor.
 The remaining directions have zero transverse coordinate, and their
 pairings are unchanged on the orthogonal complement. -/
-theorem cover_product_pure_leaf_transverse_family [Finite G] [Finite K] {p r : ℕ}
+theorem cover_product_pure_leaf_aligned_family [Finite G] [Finite K] {p r : ℕ}
     (hp : p.Prime) (hpOdd : p % 2 = 1) (hG : ∀ x : G,p • x = 0)
     (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
     (hAltB : ∀ x,B x x = 0) (hAltD : ∀ x,D x x = 0)
     (u : G) (v : G × K) (T : Set (G × K)) (negT : ∀ q ∈ T,-q ∈ T)
     (hPair : B u v.1 ≠ 0) (hLeaf : ∀ q ∈ T,B q.1 u = 0)
     (W : Set (G × K))
-    (hExtra : ∀ q ∈ W,B u q.1 ≠ 0 ∧ B u q.1 ≠ B u v.1 ∧ B u q.1 ≠ -(B u v.1))
+    (hExtra : ∀ q ∈ W,B u q.1 ≠ 0 ∧ B u q.1 ≠ -(B u v.1))
+    (aligned : ∀ q ∈ W,B u q.1 = B u v.1 → B q.1 v.1 = 0)
     (hDistinct : Set.InjOn (fun q : G × K => B u q.1) W)
     (rest : ∀ (L : AddSubgroup G) (f : (G × K) →+ (L × K)),
       (∀ q ∈ T,∀ z ∈ T, B (f q).1.1 (f z).1.1 = B q.1 z.1) →
@@ -154,12 +155,24 @@ theorem cover_product_pure_leaf_transverse_family [Finite G] [Finite K] {p r : �
   have hAxisValue : B u v.1 = φ (1 : ZMod p) := by
     simpa only [hE₂] using hValue V
   have hOuter (x : Grid p × (L × K)) (hx : x ∈ E ⁻¹' W) :
-      x.1.2 ≠ 0 ∧ x.1.2 ≠ -1 ∧ x.1.2 ≠ 1 := by
-    obtain ⟨h0,h1,hn⟩ := hExtra (E x) hx
+      x.1.2 ≠ 0 ∧ x.1.2 ≠ -1 := by
+    obtain ⟨h0,hn⟩ := hExtra (E x) hx
     exact ⟨fun h => h0 ((hValue x).trans ((congrArg φ h).trans (map_zero φ))),
       fun h => hn ((hValue x).trans ((congrArg φ h).trans
-        ((map_neg φ 1).trans (congrArg Neg.neg hAxisValue.symm)))),
-      fun h => h1 ((hValue x).trans ((congrArg φ h).trans hAxisValue.symm))⟩
+        ((map_neg φ 1).trans (congrArg Neg.neg hAxisValue.symm))))⟩
+  have hAligned (x : Grid p × (L × K)) (hx : x ∈ E ⁻¹' W) (hy : x.1.2 = 1) :
+      x.1.1 = 0 ∧ ∀ a h,P' ((a,0),h) V = 0 → a = 0 := by
+    have hv : B (E x).1 v.1 = 0 :=
+      aligned (E x) hx ((hValue x).trans ((congrArg φ hy).trans hAxisValue.symm))
+    have hColumnX : (P' x V).1 = φ x.1.1 := by rw [hP]; simp [V,k]
+    have hMatch : (P' x V).1 = 0 := by
+      change B (E x).1 (E V).1 = 0
+      rw [hE₂]
+      exact hv
+    refine ⟨hφ (hColumnX.symm.trans (hMatch.trans (map_zero φ).symm)),?_⟩
+    intro a h hZero
+    rw [hProbe] at hZero
+    exact hφ ((congrArg Prod.fst hZero).trans (map_zero φ).symm)
   have hInj : Set.InjOn (fun x : Grid p × (L × K) => x.1.2) (E ⁻¹' W) := by
     intro a ha b hb he
     apply E.injective
@@ -168,9 +181,28 @@ theorem cover_product_pure_leaf_transverse_family [Finite G] [Finite K] {p r : �
   apply cover_via_addEquiv E P P'
     (adjoinSignedFamily W (adjoinSigned (u,0) (adjoinSigned v T))) (fun _ _ => rfl)
   rw [preimage_signed_family_equiv,hQ]
-  exact cover_grid_with_extra_transverse_family hpOdd pLarge P' hAltP R k T' hNeg hLane
-    middle zeroU testU testV hRest (E ⁻¹' W) hOuter hInj
+  exact cover_grid_with_aligned_transverse_family hpOdd pLarge P' hAltP R k T' hNeg hLane
+    middle zeroU testU testV hRest (E ⁻¹' W) hOuter hAligned hInj
 
+set_option maxHeartbeats 1000000 in
+theorem cover_product_pure_leaf_transverse_family [Finite G] [Finite K] {p r : ℕ}
+    (hp : p.Prime) (hpOdd : p % 2 = 1) (hG : ∀ x : G,p • x = 0)
+    (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
+    (hAltB : ∀ x,B x x = 0) (hAltD : ∀ x,D x x = 0)
+    (u : G) (v : G × K) (T : Set (G × K)) (negT : ∀ q ∈ T,-q ∈ T)
+    (hPair : B u v.1 ≠ 0) (hLeaf : ∀ q ∈ T,B q.1 u = 0)
+    (W : Set (G × K))
+    (hExtra : ∀ q ∈ W,B u q.1 ≠ 0 ∧ B u q.1 ≠ B u v.1 ∧ B u q.1 ≠ -(B u v.1))
+    (hDistinct : Set.InjOn (fun q : G × K => B u q.1) W)
+    (rest : ∀ (L : AddSubgroup G) (f : (G × K) →+ (L × K)),
+      (∀ q ∈ T,∀ z ∈ T, B (f q).1.1 (f z).1.1 = B q.1 z.1) →
+      HasCover (directionStep (productPairing (pullPairing B L.subtype) D) (f '' T))
+        (active (productPairing (pullPairing B L.subtype) D) (f '' T))) :
+    HasCover (directionStep (productPairing B D) (adjoinSignedFamily W (adjoinSigned (u,0) (adjoinSigned v T))))
+      (active (productPairing B D) (adjoinSignedFamily W (adjoinSigned (u,0) (adjoinSigned v T)))) := by
+  exact cover_product_pure_leaf_aligned_family hp hpOdd hG B D hAltB hAltD u v T negT hPair hLeaf W
+    (fun q hq => ⟨(hExtra q hq).1,(hExtra q hq).2.2⟩)
+    (fun q hq he => ((hExtra q hq).2.1 he).elim) hDistinct rest
 set_option maxHeartbeats 1000000 in
 theorem cover_product_pure_leaf_optional_direction [Finite G] [Finite K] {p r : ℕ}
     (hp : p.Prime) (hpOdd : p % 2 = 1) (hG : ∀ x : G,p • x = 0)
@@ -485,6 +517,7 @@ theorem mo_482432_two_prime_with_two_distinct_neighbors {p r l n : ℕ}
     (some w) hQ hPair hLeaf (fun z hz => (Option.some.inj hz) ▸ hExtra) hSecond detect
 end NonorthogonalSums
 
+#print axioms NonorthogonalSums.cover_product_pure_leaf_aligned_family
 #print axioms NonorthogonalSums.cover_product_pure_leaf_transverse_family
 #print axioms NonorthogonalSums.cover_product_pure_leaf_optional_direction
 #print axioms NonorthogonalSums.cover_product_pure_leaf_projection

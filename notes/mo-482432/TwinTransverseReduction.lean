@@ -1,5 +1,7 @@
 import PureLeafReduction
 import TwinTransverseGrid
+import TernaryShiftedGrid
+import TernaryMovingNeighbor
 
 namespace NonorthogonalSums
 
@@ -8,8 +10,8 @@ variable {G K : Type*} [AddCommGroup G] [AddCommGroup K]
 set_option maxHeartbeats 2200000 in
 /-- Directions with the same nonzero transverse coordinate and a nonzero mutual
 first-prime pairing can be removed together using the shifted row cover. -/
-theorem cover_product_pure_leaf_shifted_neighbor [Finite G] [Finite K] {p r : ℕ}
-    (hp : p.Prime) (hpOdd : p % 2 = 1) (pLarge : 3 < p)
+theorem cover_product_pure_leaf_shifted_neighbor_odd [Finite G] [Finite K] {p r : ℕ}
+    (hp : p.Prime) (hpOdd : p % 2 = 1)
     (hG : ∀ x : G, p • x = 0)
     (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
     (hAltB : ∀ x, B x x = 0) (hAltD : ∀ x, D x x = 0)
@@ -23,6 +25,7 @@ theorem cover_product_pure_leaf_shifted_neighbor [Finite G] [Finite K] {p r : �
     HasCover (directionStep (productPairing B D) (adjoinSigned w (adjoinSigned (u,0) (adjoinSigned v T))))
       (active (productPairing B D) (adjoinSigned w (adjoinSigned (u,0) (adjoinSigned v T)))) := by
   let : NeZero p := ⟨hp.ne_zero⟩
+  have pAboveTwo : 2 < p := by have h := hp.two_le; omega
   have hOrd : addOrderOf (B u v.1) = p := by
     have hd := addOrderOf_dvd_of_nsmul_eq_zero (ZModModule.char_nsmul_eq_zero p (B u v.1))
     exact ((Nat.dvd_prime hp).mp hd).resolve_left
@@ -159,9 +162,58 @@ theorem cover_product_pure_leaf_shifted_neighbor [Finite G] [Finite K] {p r : �
   apply cover_via_addEquiv E P P'
     (adjoinSigned w (adjoinSigned (u,0) (adjoinSigned v T))) (fun _ _ => rfl)
   rw [preimage_adjoinSigned_equiv,hQ,show E.symm w = ((b,1),l) from hW]
-  exact cover_grid_with_shifted_neighbor hpOdd pLarge P' hAltP R k l b hb T' hNeg hLane
-    middle zeroU testU testV testW hRest
+  by_cases hp3 : p = 3
+  · subst p
+    by_cases hCouple : D l.2 v.2 = 0
+    · let vTest : L × K →+ ZMod r := (D.flip v.2).comp (AddMonoidHom.snd L K)
+      let wTest : L × K →+ ZMod r := (D.flip l.2).comp (AddMonoidHom.snd L K)
+      let offset : L × K →+ ZMod 3 := (HB.flip l.1).comp (AddMonoidHom.fst L K)
+      have hCouple' : D v.2 l.2 = 0 := by
+        simpa only [map_add,AddMonoidHom.add_apply,hAltD,hCouple,zero_add,add_zero]
+          using hAltD (v.2+l.2)
+      have hK : vTest k = 0 ∧ wTest k = 0 ∧ offset k = 0 :=
+        ⟨hAltD _,hCouple',by change HB 0 l.1 = 0; simp⟩
+      have hL : vTest l = 0 ∧ wTest l = 0 ∧ offset l = 0 :=
+        ⟨hCouple,hAltD _,hAltB _⟩
+      have hProbeW (x : ZMod 3) (h : L × K) :
+          P' ((x,0),h) ((b,1),l) = (φ x + offset h,wTest h) := by
+        rw [hP]
+        simp [offset,wTest]
+      exact cover_ternary_grid_with_stationary_neighbor P' hAltP R k l b hb φ hφ
+        vTest wTest offset hK hL T' hNeg hLane middle zeroU testU hProbe hProbeW hRest
+    · have shiftFull (h : L × K) (hz : P' ((0,0),h) V = 0) (x : ZMod 3) :
+          P' ((x,0),h+l-k) V ≠ 0 := by
+        rw [hProbe] at hz
+        have hv0 : D h.2 v.2 = 0 := congrArg Prod.snd hz
+        intro he
+        rw [hProbe] at he
+        have hEval : D (h.2+l.2-v.2) v.2 = 0 := congrArg Prod.snd he
+        exact hCouple (by
+          simpa only [sub_eq_add_neg,map_add,map_neg,AddMonoidHom.add_apply,
+            AddMonoidHom.neg_apply,hv0,hAltD,neg_zero,zero_add,add_zero] using hEval)
+      exact cover_ternary_grid_with_moving_neighbor P' hAltP R k l b T' hNeg hLane
+        middle zeroU testU testV shiftFull hRest
+  · exact cover_grid_with_shifted_neighbor hpOdd (by omega) P' hAltP R k l b hb T' hNeg hLane
+      middle zeroU testU testV testW hRest
+
+theorem cover_product_pure_leaf_shifted_neighbor [Finite G] [Finite K] {p r : ℕ}
+    (hp : p.Prime) (hpOdd : p % 2 = 1) (_pLarge : 3 < p)
+    (hG : ∀ x : G, p • x = 0)
+    (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
+    (hAltB : ∀ x, B x x = 0) (hAltD : ∀ x, D x x = 0)
+    (u : G) (v w : G × K) (T : Set (G × K)) (negT : ∀ q ∈ T, -q ∈ T)
+    (hPair : B u v.1 ≠ 0) (hLeaf : ∀ q ∈ T, B q.1 u = 0)
+    (hSame : B u w.1 = B u v.1) (hShift : B w.1 v.1 ≠ 0)
+    (rest : ∀ (L : AddSubgroup G) (f : (G × K) →+ (L × K)),
+      (∀ q ∈ T, ∀ z ∈ T, B (f q).1.1 (f z).1.1 = B q.1 z.1) →
+      HasCover (directionStep (productPairing (pullPairing B L.subtype) D) (f '' T))
+        (active (productPairing (pullPairing B L.subtype) D) (f '' T))) :
+    HasCover (directionStep (productPairing B D) (adjoinSigned w (adjoinSigned (u,0) (adjoinSigned v T))))
+      (active (productPairing B D) (adjoinSigned w (adjoinSigned (u,0) (adjoinSigned v T)))) :=
+  cover_product_pure_leaf_shifted_neighbor_odd hp hpOdd hG B D hAltB hAltD u v w T negT hPair
+    hLeaf hSame hShift rest
 
 end NonorthogonalSums
 
 #print axioms NonorthogonalSums.cover_product_pure_leaf_shifted_neighbor
+#print axioms NonorthogonalSums.cover_product_pure_leaf_shifted_neighbor_odd

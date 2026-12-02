@@ -14,9 +14,9 @@ private theorem swap_adjoined_directions {X : Type*} [AddCommGroup X]
   tauto
 
 set_option maxHeartbeats 1400000 in
-theorem cover_product_with_shifted_neighbor [Finite G] [Finite K] {p r l : ℕ}
+theorem cover_product_with_shifted_neighbor_odd [Finite G] [Finite K] {p r l : ℕ}
     (hp : p.Prime) (hr : r.Prime) (cop : p.Coprime r) (hpo : p % 2 = 1) (hro : r % 2 = 1)
-    (pLarge : 3 < p) (hG : ∀ x : G, p • x = 0) (hK : ∀ y : K, r • y = 0)
+    (hG : ∀ x : G, p • x = 0) (hK : ∀ y : K, r • y = 0)
     (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
     (hAltB : ∀ x, B x x = 0) (hAltD : ∀ x, D x x = 0)
     (u v w : G × K) (q : Fin l → G × K) (hl : l ≤ 4)
@@ -63,7 +63,7 @@ theorem cover_product_with_shifted_neighbor [Finite G] [Finite K] {p r l : ℕ}
     obtain ⟨i,rfl | rfl⟩ := ha
     · exact hLeaf i
     · simpa only [Prod.fst_neg,map_neg,AddMonoidHom.neg_apply,neg_eq_zero] using hLeaf i
-  apply cover_product_pure_leaf_shifted_neighbor hp hpo pLarge hG B D' hAltB hAltD'
+  apply cover_product_pure_leaf_shifted_neighbor_odd hp hpo hG B D' hAltB hAltD'
     u.1 (f v) (f w) (f '' T) hfSign
     (by rwa [hFst v vQ]) hLane (by rwa [hFst w wQ,hFst v vQ]) (by rwa [hFst w wQ,hFst v vQ])
   intro L g _
@@ -78,10 +78,10 @@ theorem cover_product_with_shifted_neighbor [Finite G] [Finite K] {p r l : ℕ}
 
 set_option maxHeartbeats 1400000 in
 /-- A pure direction at the first prime with exactly two possible neighbors
-can be removed with both neighbors for primes greater than three. -/
-theorem cover_product_with_two_neighbors [Finite G] [Finite K] {p r l : ℕ}
+can be removed with both neighbors over two distinct odd primes. -/
+theorem cover_product_with_two_neighbors_odd [Finite G] [Finite K] {p r l : ℕ}
     (hp : p.Prime) (hr : r.Prime) (cop : p.Coprime r) (hpo : p % 2 = 1) (hro : r % 2 = 1)
-    (pLarge : 3 < p) (hG : ∀ x : G, p • x = 0) (hK : ∀ y : K, r • y = 0)
+    (hG : ∀ x : G, p • x = 0) (hK : ∀ y : K, r • y = 0)
     (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
     (hAltB : ∀ x, B x x = 0) (hAltD : ∀ x, D x x = 0)
     (u v w : G × K) (q : Fin l → G × K) (hl : l ≤ 4)
@@ -92,6 +92,7 @@ theorem cover_product_with_two_neighbors [Finite G] [Finite K] {p r l : ℕ}
       (adjoinSigned w (adjoinSigned u (adjoinSigned v (indexedSignedDirections q)))))
       (active (productPairing B D) (adjoinSigned w (adjoinSigned u (adjoinSigned v (indexedSignedDirections q))))) := by
   let : NeZero p := ⟨hp.ne_zero⟩
+  have pAboveTwo : 2 < p := by have h := hp.two_le; omega
   have hAxisOpposite : B u.1 v.1 ≠ -(B u.1 v.1) := by
     intro he
     have hTwo : (2 : ZMod p) ≠ 0 := by
@@ -117,7 +118,7 @@ theorem cover_product_with_two_neighbors [Finite G] [Finite K] {p r l : ℕ}
       · exact Set.injOn_singleton _ a
       · rintro z (rfl : z = a)
         exact hOrthA
-    · exact cover_product_with_shifted_neighbor hp hr cop hpo hro pLarge hG hK B D hAltB hAltD
+    · exact cover_product_with_shifted_neighbor_odd hp hr cop hpo hro hG hK B D hAltB hAltD
         u v a q hl hPair hLeaf hSame hs hV hOrthA hOrth
   by_cases he : B u.1 w.1 = B u.1 v.1
   · exact hEquallyPaired w he hW
@@ -142,10 +143,9 @@ open OMA.S_mo_482432
 set_option maxHeartbeats 1800000 in
 /-- The original modular inequality for up to seven directions when one
 direction is isolated at the second prime and has two first-prime neighbors.
-The first prime is at least five, and the second may be any other odd prime. -/
-theorem mo_482432_two_prime_with_two_neighbors {p r l n : ℕ}
+This applies to every pair of distinct odd primes. -/
+theorem mo_482432_two_prime_with_two_neighbors_odd {p r l n : ℕ}
     (hp : p.Prime) (hr : r.Prime) (cop : p.Coprime r) (hpo : p % 2 = 1) (hro : r % 2 = 1)
-    (pLarge : 3 < p)
     (P Q : Finset (Vec (p*r) n)) (u v w : Vec (p*r) n) (q : Fin l → Vec (p*r) n) (hl : l ≤ 4)
     (hQ : Q = insert w (insert u (insert v (Finset.univ.image q))))
     (hPair : (ZMod.chineseRemainder cop (pairing u v)).1 ≠ 0)
@@ -208,7 +208,7 @@ theorem mo_482432_two_prime_with_two_neighbors {p r l n : ℕ}
       rw [preimage_adjoinSigned_equiv,preimage_adjoinSigned_equiv,preimage_adjoinSigned_equiv,hPre]
       rfl
     rw [hOuter]
-    exact cover_product_with_two_neighbors hp hr cop hpo hro pLarge
+    exact cover_product_with_two_neighbors_odd hp hr cop hpo hro
       (fun x => funext (fun j => ZModModule.char_nsmul_eq_zero p (x j)))
       (fun x => funext (fun j => ZModModule.char_nsmul_eq_zero r (x j)))
       B D matrixPairing_alt matrixPairing_alt (F u) (F v) (F w) (F ∘ q) hl
@@ -216,8 +216,54 @@ theorem mo_482432_two_prime_with_two_neighbors {p r l n : ℕ}
       ((second u v).trans (hSecond v vQ)) ((second u w).trans (hSecond w wQ))
       (fun i => (second u (q i)).trans (hSecond _ (qQ i)))
 
+theorem cover_product_with_shifted_neighbor [Finite G] [Finite K] {p r l : ℕ}
+    (hp : p.Prime) (hr : r.Prime) (cop : p.Coprime r) (hpo : p % 2 = 1) (hro : r % 2 = 1)
+    (_pLarge : 3 < p) (hG : ∀ x : G, p • x = 0) (hK : ∀ y : K, r • y = 0)
+    (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
+    (hAltB : ∀ x, B x x = 0) (hAltD : ∀ x, D x x = 0)
+    (u v w : G × K) (q : Fin l → G × K) (hl : l ≤ 4)
+    (hPair : B u.1 v.1 ≠ 0) (hLeaf : ∀ i, B (q i).1 u.1 = 0)
+    (hSame : B u.1 w.1 = B u.1 v.1) (hShift : B w.1 v.1 ≠ 0)
+    (hV : D u.2 v.2 = 0) (hW : D u.2 w.2 = 0) (hOrth : ∀ i, D u.2 (q i).2 = 0) :
+    HasCover (directionStep (productPairing B D)
+      (adjoinSigned w (adjoinSigned u (adjoinSigned v (indexedSignedDirections q)))))
+      (active (productPairing B D) (adjoinSigned w (adjoinSigned u (adjoinSigned v (indexedSignedDirections q))))) :=
+  cover_product_with_shifted_neighbor_odd hp hr cop hpo hro hG hK B D hAltB hAltD
+    u v w q hl hPair hLeaf hSame hShift hV hW hOrth
+
+theorem cover_product_with_two_neighbors [Finite G] [Finite K] {p r l : ℕ}
+    (hp : p.Prime) (hr : r.Prime) (cop : p.Coprime r) (hpo : p % 2 = 1) (hro : r % 2 = 1)
+    (_pLarge : 3 < p) (hG : ∀ x : G, p • x = 0) (hK : ∀ y : K, r • y = 0)
+    (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
+    (hAltB : ∀ x, B x x = 0) (hAltD : ∀ x, D x x = 0)
+    (u v w : G × K) (q : Fin l → G × K) (hl : l ≤ 4)
+    (hPair : B u.1 v.1 ≠ 0) (hLeaf : ∀ i, B (q i).1 u.1 = 0)
+    (hOther : B u.1 w.1 ≠ 0)
+    (hV : D u.2 v.2 = 0) (hW : D u.2 w.2 = 0) (hOrth : ∀ i, D u.2 (q i).2 = 0) :
+    HasCover (directionStep (productPairing B D)
+      (adjoinSigned w (adjoinSigned u (adjoinSigned v (indexedSignedDirections q)))))
+      (active (productPairing B D) (adjoinSigned w (adjoinSigned u (adjoinSigned v (indexedSignedDirections q))))) :=
+  cover_product_with_two_neighbors_odd hp hr cop hpo hro hG hK B D hAltB hAltD
+    u v w q hl hPair hLeaf hOther hV hW hOrth
+
+theorem mo_482432_two_prime_with_two_neighbors {p r l n : ℕ}
+    (hp : p.Prime) (hr : r.Prime) (cop : p.Coprime r) (hpo : p % 2 = 1) (hro : r % 2 = 1)
+    (_pLarge : 3 < p)
+    (P Q : Finset (Vec (p*r) n)) (u v w : Vec (p*r) n) (q : Fin l → Vec (p*r) n) (hl : l ≤ 4)
+    (hQ : Q = insert w (insert u (insert v (Finset.univ.image q))))
+    (hPair : (ZMod.chineseRemainder cop (pairing u v)).1 ≠ 0)
+    (hOther : (ZMod.chineseRemainder cop (pairing u w)).1 ≠ 0)
+    (hLeaf : ∀ i, (ZMod.chineseRemainder cop (pairing (q i) u)).1 = 0)
+    (hSecond : ∀ z ∈ Q, (ZMod.chineseRemainder cop (pairing u z)).2 = 0)
+    (detect : ∀ x ∈ P, ∃ z ∈ Q, pairing x z ≠ 0) :
+    P.card ≤ (values P Q).ncard :=
+  mo_482432_two_prime_with_two_neighbors_odd hp hr cop hpo hro P Q u v w q hl hQ hPair hOther hLeaf hSecond detect
+
 end NonorthogonalSums
 
+#print axioms NonorthogonalSums.cover_product_with_shifted_neighbor_odd
+#print axioms NonorthogonalSums.cover_product_with_two_neighbors_odd
+#print axioms NonorthogonalSums.mo_482432_two_prime_with_two_neighbors_odd
 #print axioms NonorthogonalSums.cover_product_with_shifted_neighbor
 #print axioms NonorthogonalSums.cover_product_with_two_neighbors
 #print axioms NonorthogonalSums.mo_482432_two_prime_with_two_neighbors

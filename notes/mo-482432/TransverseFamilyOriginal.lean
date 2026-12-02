@@ -146,8 +146,8 @@ theorem cover_product_with_aligned_neighbors_preserving [Finite G] [Finite K] {p
 
 set_option maxHeartbeats 2100000 in
 /-- A shifted neighbor and a family of distinct outward neighbors can be
-removed together. Both pairing matrices are kept on the remaining family. -/
-theorem cover_product_with_shifted_family_preserving [Finite G] [Finite K] {p r : ℕ}
+removed together when the second pairing separates reserved positions. -/
+theorem cover_product_with_shifted_family_with_probes_preserving [Finite G] [Finite K] {p r : ℕ}
     (hp : p.Prime) (hpo : p % 2 = 1)
     (hG : ∀ x : G, p • x = 0) (hK : ∀ y : K, r • y = 0)
     (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
@@ -157,8 +157,12 @@ theorem cover_product_with_shifted_family_preserving [Finite G] [Finite K] {p r 
     (hSame : B u.1 w.1 = B u.1 v.1) (hShift : B w.1 v.1 ≠ 0)
     (hV : D u.2 v.2 = 0) (hW : D u.2 w.2 = 0) (hOrth : ∀ z ∈ T, D u.2 z.2 = 0)
     (More : Set (G × K))
-    (outer : ∀ z ∈ More, B u.1 z.1 ≠ 0 ∧ B u.1 z.1 ≠ -(B u.1 v.1) ∧ B u.1 z.1 ≠ B u.1 v.1 ∧
-      B u.1 z.1 ≠ -(B u.1 v.1 + B u.1 v.1) ∧ B u.1 z.1 ≠ B u.1 v.1 + B u.1 v.1)
+    (outer : ∀ z ∈ More, B u.1 z.1 ≠ 0 ∧ B u.1 z.1 ≠ -(B u.1 v.1) ∧ B u.1 z.1 ≠ B u.1 v.1)
+    (reservations :
+      (∀ z ∈ More, B u.1 z.1 ≠ -(B u.1 v.1 + B u.1 v.1) ∧ B u.1 z.1 ≠ B u.1 v.1 + B u.1 v.1) ∨
+      (D w.2 v.2 = 0 ∧ ∀ z ∈ More,
+        (B u.1 z.1 = -(B u.1 v.1 + B u.1 v.1) → D z.2 v.2 ≠ 0) ∧
+        (B u.1 z.1 = B u.1 v.1 + B u.1 v.1 → D z.2 v.2 ≠ 0 ∨ D z.2 w.2 ≠ 0)))
     (distinct : Set.InjOn (fun z : G × K => B u.1 z.1) More) (orthMore : ∀ z ∈ More, D u.2 z.2 = 0)
     (rest : ∀ (L : AddSubgroup G) (K' : Type v) [AddCommGroup K'] [Finite K'],
       (∀ y : K', r • y = 0) →
@@ -210,18 +214,33 @@ theorem cover_product_with_shifted_family_preserving [Finite G] [Finite K] {p r 
     rw [hFst z (tailQ z hz)]
     exact hLeaf z hz
   have hfOuter : ∀ z ∈ f '' More, B u.1 z.1 ≠ 0 ∧ B u.1 z.1 ≠ -(B u.1 (f v).1) ∧
-      B u.1 z.1 ≠ B u.1 (f v).1 ∧ B u.1 z.1 ≠ -(B u.1 (f v).1+B u.1 (f v).1) ∧
-      B u.1 z.1 ≠ B u.1 (f v).1+B u.1 (f v).1 := by
+      B u.1 z.1 ≠ B u.1 (f v).1 := by
     rintro _ ⟨z,hz,rfl⟩
-    simpa only [hFst z (moreQ z hz),hFst v vQ] using outer z hz
+    simpa only [hFst z (moreQ z hz), hFst v vQ] using outer z hz
+  have hfReservations :
+      (∀ z ∈ f '' More, B u.1 z.1 ≠ -(B u.1 (f v).1 + B u.1 (f v).1) ∧
+        B u.1 z.1 ≠ B u.1 (f v).1 + B u.1 (f v).1) ∨
+      (D' (f w).2 (f v).2 = 0 ∧ ∀ z ∈ f '' More,
+        (B u.1 z.1 = -(B u.1 (f v).1 + B u.1 (f v).1) → D' z.2 (f v).2 ≠ 0) ∧
+        (B u.1 z.1 = B u.1 (f v).1 + B u.1 (f v).1 →
+          D' z.2 (f v).2 ≠ 0 ∨ D' z.2 (f w).2 ≠ 0)) := by
+    rcases reservations with separated | ⟨orthVW, cross⟩
+    · left
+      rintro _ ⟨z, hz, rfl⟩
+      simpa only [hFst z (moreQ z hz), hFst v vQ] using separated z hz
+    · right
+      refine ⟨(hSecond w wQ v vQ).trans orthVW, ?_⟩
+      rintro _ ⟨z, hz, rfl⟩
+      simpa only [hFst z (moreQ z hz), hFst v vQ,
+        hSecond z (moreQ z hz) v vQ, hSecond z (moreQ z hz) w wQ] using cross z hz
   have hfDistinct : Set.InjOn (fun z : G × K' => B u.1 z.1) (f '' More) := by
     rintro _ ⟨a,ha,rfl⟩ _ ⟨b,hb,rfl⟩ he
     change B u.1 (f a).1 = B u.1 (f b).1 at he
     rw [hFst a (moreQ a ha),hFst b (moreQ b hb)] at he
     exact congrArg f (distinct ha hb he)
-  apply cover_product_pure_leaf_shifted_family_preserving hp hpo hG B D' hAltB hAltD'
+  apply cover_product_pure_leaf_shifted_family_with_probes_preserving hp hpo hG B D' hAltB hAltD'
     u.1 (f v) (f w) (f '' T) hfNeg (by rwa [hFst v vQ]) hLane
-    (by rwa [hFst w wQ,hFst v vQ]) (by rwa [hFst w wQ,hFst v vQ]) (f '' More) hfOuter hfDistinct
+    (by rwa [hFst w wQ,hFst v vQ]) (by rwa [hFst w wQ,hFst v vQ]) (f '' More) hfOuter hfReservations hfDistinct
   intro L g hSnd hFirst
   rw [Set.image_image]
   apply rest L K' hK' D' hAltD' (g ∘ f)
@@ -236,6 +255,40 @@ theorem cover_product_with_shifted_family_preserving [Finite G] [Finite K] {p r 
     change D' (g (f a)).2 (g (f b)).2 = D a.2 b.2
     rw [hSnd,hSnd]
     exact hSecond _ (tailQ a ha) _ (tailQ b hb)
+
+set_option maxHeartbeats 2100000 in
+/-- A shifted neighbor and a family of distinct outward neighbors can be
+removed together. Both pairing matrices are kept on the remaining family. -/
+theorem cover_product_with_shifted_family_preserving [Finite G] [Finite K] {p r : ℕ}
+    (hp : p.Prime) (hpo : p % 2 = 1)
+    (hG : ∀ x : G, p • x = 0) (hK : ∀ y : K, r • y = 0)
+    (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
+    (hAltB : ∀ x, B x x = 0) (hAltD : ∀ x, D x x = 0)
+    (u v w : G × K) (T : Set (G × K)) (hNegT : ∀ z ∈ T, -z ∈ T)
+    (hPair : B u.1 v.1 ≠ 0) (hLeaf : ∀ z ∈ T, B z.1 u.1 = 0)
+    (hSame : B u.1 w.1 = B u.1 v.1) (hShift : B w.1 v.1 ≠ 0)
+    (hV : D u.2 v.2 = 0) (hW : D u.2 w.2 = 0) (hOrth : ∀ z ∈ T, D u.2 z.2 = 0)
+    (More : Set (G × K))
+    (outer : ∀ z ∈ More, B u.1 z.1 ≠ 0 ∧ B u.1 z.1 ≠ -(B u.1 v.1) ∧ B u.1 z.1 ≠ B u.1 v.1 ∧
+      B u.1 z.1 ≠ -(B u.1 v.1 + B u.1 v.1) ∧ B u.1 z.1 ≠ B u.1 v.1 + B u.1 v.1)
+    (distinct : Set.InjOn (fun z : G × K => B u.1 z.1) More) (orthMore : ∀ z ∈ More, D u.2 z.2 = 0)
+    (rest : ∀ (L : AddSubgroup G) (K' : Type v) [AddCommGroup K'] [Finite K'],
+      (∀ y : K', r • y = 0) →
+      ∀ (D' : Pairing K' (ZMod r)), (∀ y, D' y y = 0) →
+      ∀ f : G × K → L × K', (∀ a ∈ T, f (-a) = -(f a)) →
+      (∀ a ∈ T, ∀ b ∈ T, B (f a).1.1 (f b).1.1 = B a.1 b.1) →
+      (∀ a ∈ T, ∀ b ∈ T, D' (f a).2 (f b).2 = D a.2 b.2) →
+      HasCover (directionStep (productPairing (pullPairing B L.subtype) D') (f '' T))
+        (active (productPairing (pullPairing B L.subtype) D') (f '' T))) :
+    HasCover (directionStep (productPairing B D)
+        (adjoinSignedFamily More (adjoinSigned w (adjoinSigned u (adjoinSigned v T)))))
+      (active (productPairing B D)
+        (adjoinSignedFamily More (adjoinSigned w (adjoinSigned u (adjoinSigned v T))))) :=
+  cover_product_with_shifted_family_with_probes_preserving hp hpo hG hK B D hAltB hAltD
+    u v w T hNegT hPair hLeaf hSame hShift hV hW hOrth More
+    (fun z hz => ⟨(outer z hz).1, (outer z hz).2.1, (outer z hz).2.2.1⟩)
+    (Or.inl fun z hz => (outer z hz).2.2.2) distinct orthMore rest
+
 
 set_option maxHeartbeats 1000000 in
 theorem cover_product_with_aligned_neighbors [Finite G] [Finite K] {p r l : ℕ}
@@ -435,3 +488,5 @@ end NonorthogonalSums
 #print axioms NonorthogonalSums.cover_product_with_aligned_neighbors_preserving
 #print axioms NonorthogonalSums.cover_product_with_shifted_family_preserving
 #print axioms NonorthogonalSums.cover_product_with_compatible_neighbors_preserving
+
+#print axioms NonorthogonalSums.cover_product_with_shifted_family_with_probes_preserving

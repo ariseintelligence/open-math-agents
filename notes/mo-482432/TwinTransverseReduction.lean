@@ -10,7 +10,7 @@ variable {G K : Type*} [AddCommGroup G] [AddCommGroup K]
 set_option maxHeartbeats 2200000 in
 /-- Directions with the same nonzero transverse coordinate and a nonzero mutual
 first-prime pairing can be removed together using the shifted row cover. -/
-theorem cover_product_pure_leaf_shifted_family_preserving [Finite G] [Finite K] {p r : ℕ}
+theorem cover_product_pure_leaf_shifted_family_with_probes_preserving [Finite G] [Finite K] {p r : ℕ}
     (hp : p.Prime) (hpOdd : p % 2 = 1)
     (hG : ∀ x : G, p • x = 0)
     (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
@@ -19,8 +19,11 @@ theorem cover_product_pure_leaf_shifted_family_preserving [Finite G] [Finite K] 
     (hPair : B u v.1 ≠ 0) (hLeaf : ∀ q ∈ T, B q.1 u = 0)
     (hSame : B u w.1 = B u v.1) (hShift : B w.1 v.1 ≠ 0)
     (More : Set (G × K))
-    (hMore : ∀ z ∈ More, B u z.1 ≠ 0 ∧ B u z.1 ≠ -(B u v.1) ∧ B u z.1 ≠ B u v.1 ∧
-      B u z.1 ≠ -(B u v.1 + B u v.1) ∧ B u z.1 ≠ B u v.1 + B u v.1)
+    (hMore : ∀ z ∈ More, B u z.1 ≠ 0 ∧ B u z.1 ≠ -(B u v.1) ∧ B u z.1 ≠ B u v.1)
+    (reservations : (∀ z ∈ More, B u z.1 ≠ -(B u v.1 + B u v.1) ∧ B u z.1 ≠ B u v.1 + B u v.1) ∨
+      (D w.2 v.2 = 0 ∧ ∀ z ∈ More,
+        (B u z.1 = -(B u v.1 + B u v.1) → D z.2 v.2 ≠ 0) ∧
+        (B u z.1 = B u v.1 + B u v.1 → D z.2 v.2 ≠ 0 ∨ D z.2 w.2 ≠ 0)))
     (hDistinct : Set.InjOn (fun z : G × K => B u z.1) More)
     (rest : ∀ (L : AddSubgroup G) (f : (G × K) →+ (L × K)),
       (∀ q, (f q).2 = q.2) →
@@ -131,15 +134,13 @@ theorem cover_product_pure_leaf_shifted_family_preserving [Finite G] [Finite K] 
   have hAxisMinusTwice : φ (-2 : ZMod p) = -(B u v.1 + B u v.1) :=
     (map_neg φ _).trans (congrArg Neg.neg hAxisTwice)
   have hFar (z : Grid p × (L × K)) (hz : z ∈ E ⁻¹' More) :
-      z.1.2 ≠ 0 ∧ z.1.2 ≠ -1 ∧ z.1.2 ≠ 1 ∧ z.1.2 ≠ -2 ∧ z.1.2 ≠ 2 := by
-    obtain ⟨h0,hn,hp,hn2,hp2⟩ := hMore (E z) hz
+      z.1.2 ≠ 0 ∧ z.1.2 ≠ -1 ∧ z.1.2 ≠ 1 := by
+    obtain ⟨h0,hn,hp⟩ := hMore (E z) hz
     have value (a : ZMod p) (ha : z.1.2 = a) : B u (E z).1 = φ a :=
       (hValue z).trans (congrArg φ ha)
     exact ⟨fun he => h0 ((value _ he).trans (map_zero φ)),
       fun he => hn ((value _ he).trans hAxisMinus),
-      fun he => hp ((value _ he).trans hAxisValue.symm),
-      fun he => hn2 ((value _ he).trans hAxisMinusTwice),
-      fun he => hp2 ((value _ he).trans hAxisTwice)⟩
+      fun he => hp ((value _ he).trans hAxisValue.symm)⟩
   have hFarDistinct : Set.InjOn (fun z : Grid p × (L × K) => z.1.2) (E ⁻¹' More) := by
     intro x hx y hy he
     apply E.injective
@@ -197,7 +198,7 @@ theorem cover_product_pure_leaf_shifted_family_preserving [Finite G] [Finite K] 
         rcases zmod_three_cases z.1.2 with he | he | he
         · exact (hf.1 he).elim
         · exact (hf.2.1 he).elim
-        · exact (hf.2.2.1 he).elim
+        · exact (hf.2.2 he).elim
       · exact False.elim
     rw [hNone]
     simp only [adjoinSignedFamily,Set.image_empty,Set.union_empty]
@@ -230,8 +231,69 @@ theorem cover_product_pure_leaf_shifted_family_preserving [Finite G] [Finite K] 
             AddMonoidHom.neg_apply,hv0,hAltD,neg_zero,zero_add,add_zero] using hEval)
       exact cover_ternary_grid_with_moving_neighbor P' hAltP R k l b T' hNeg hLane
         middle zeroU testU testV shiftFull hRest
-  · exact cover_grid_with_shifted_and_far_neighbors hpOdd (by omega) P' hAltP R k l b hb T' hNeg hLane
-      middle zeroU testU testV testW hRest (E ⁻¹' More) hFar hFarDistinct
+  · rcases reservations with separated | ⟨orthVW,cross⟩
+    · have hOut (z : Grid p × (L × K)) (hz : z ∈ E ⁻¹' More) :
+          z.1.2 ≠ 0 ∧ z.1.2 ≠ -1 ∧ z.1.2 ≠ 1 ∧ z.1.2 ≠ -2 ∧ z.1.2 ≠ 2 := by
+        obtain ⟨h0,hm,hp⟩ := hFar z hz
+        obtain ⟨hm₂,hp₂⟩ := separated (E z) hz
+        exact ⟨h0,hm,hp,
+          fun he => hm₂ ((hValue z).trans ((congrArg φ he).trans hAxisMinusTwice)),
+          fun he => hp₂ ((hValue z).trans ((congrArg φ he).trans hAxisTwice))⟩
+      exact cover_grid_with_shifted_and_far_neighbors hpOdd (by omega) P' hAltP R k l b hb T' hNeg hLane
+        middle zeroU testU testV testW hRest (E ⁻¹' More) hOut hFarDistinct
+    · have secondCoord (z : Grid p × (L × K)) : (E z).2 = z.2.2 := rfl
+      have hLValue : l.2 = w.2 :=
+        (secondCoord W).symm.trans (congrArg Prod.snd (E.apply_symm_apply w))
+      have orthVL : D l.2 v.2 = 0 := by simpa only [hLValue] using orthVW
+      have orthLV : D v.2 l.2 = 0 := by
+        simpa only [map_add,AddMonoidHom.add_apply,hAltD,orthVL,zero_add,add_zero]
+          using hAltD (v.2+l.2)
+      let vTest : L × K →+ ZMod r := (D.flip v.2).comp (AddMonoidHom.snd L K)
+      let wTest : L × K →+ ZMod r := (D.flip l.2).comp (AddMonoidHom.snd L K)
+      have vSecond (x : ZMod p) (h : L × K) : (P' ((x,0),h) V).2 = vTest h :=
+        congrArg Prod.snd (hProbe x h)
+      have wSecond (x y : ZMod p) (h : L × K) : (P' ((x,y),h) ((b,1),l)).2 = wTest h :=
+        congrArg Prod.snd (hP ((x,y),h) ((b,1),l))
+      have hOut (z : Grid p × (L × K)) (hz : z ∈ E ⁻¹' More) :
+          z.1.2 ≠ 0 ∧ z.1.2 ≠ -1 ∧ z.1.2 ≠ 1 ∧
+          (z.1.2 = -2 → vTest z.2 ≠ 0) ∧
+          (z.1.2 = 2 → vTest z.2 ≠ 0 ∨ wTest z.2 ≠ 0) := by
+        obtain ⟨h0,hm,hp⟩ := hFar z hz
+        obtain ⟨hm₂,hp₂⟩ := cross (E z) hz
+        refine ⟨h0,hm,hp,?_,?_⟩
+        · intro he
+          exact hm₂ ((hValue z).trans ((congrArg φ he).trans hAxisMinusTwice))
+        · intro he
+          have hv := hp₂ ((hValue z).trans ((congrArg φ he).trans hAxisTwice))
+          change D z.2.2 v.2 ≠ 0 ∨ D z.2.2 l.2 ≠ 0
+          simpa only [secondCoord,hLValue] using hv
+      exact cover_grid_with_shifted_probe_separation hpOdd (by omega) P' hAltP R k l b hb T' hNeg hLane
+        middle zeroU testU testV testW hRest vTest wTest vSecond wSecond
+        (hAltD v.2) orthVL orthLV (hAltD l.2) (E ⁻¹' More) hOut hFarDistinct
+
+theorem cover_product_pure_leaf_shifted_family_preserving [Finite G] [Finite K] {p r : ℕ}
+    (hp : p.Prime) (hpOdd : p % 2 = 1)
+    (hG : ∀ x : G, p • x = 0)
+    (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
+    (hAltB : ∀ x, B x x = 0) (hAltD : ∀ x, D x x = 0)
+    (u : G) (v w : G × K) (T : Set (G × K)) (negT : ∀ q ∈ T, -q ∈ T)
+    (hPair : B u v.1 ≠ 0) (hLeaf : ∀ q ∈ T, B q.1 u = 0)
+    (hSame : B u w.1 = B u v.1) (hShift : B w.1 v.1 ≠ 0)
+    (More : Set (G × K))
+    (hMore : ∀ z ∈ More, B u z.1 ≠ 0 ∧ B u z.1 ≠ -(B u v.1) ∧ B u z.1 ≠ B u v.1 ∧
+      B u z.1 ≠ -(B u v.1 + B u v.1) ∧ B u z.1 ≠ B u v.1 + B u v.1)
+    (hDistinct : Set.InjOn (fun z : G × K => B u z.1) More)
+    (rest : ∀ (L : AddSubgroup G) (f : (G × K) →+ (L × K)),
+      (∀ q, (f q).2 = q.2) →
+      (∀ q ∈ T, ∀ z ∈ T, B (f q).1.1 (f z).1.1 = B q.1 z.1) →
+      HasCover (directionStep (productPairing (pullPairing B L.subtype) D) (f '' T))
+        (active (productPairing (pullPairing B L.subtype) D) (f '' T))) :
+    HasCover (directionStep (productPairing B D) (adjoinSignedFamily More (adjoinSigned w (adjoinSigned (u,0) (adjoinSigned v T)))))
+      (active (productPairing B D) (adjoinSignedFamily More (adjoinSigned w (adjoinSigned (u,0) (adjoinSigned v T))))) :=
+  cover_product_pure_leaf_shifted_family_with_probes_preserving hp hpOdd hG B D hAltB hAltD
+    u v w T negT hPair hLeaf hSame hShift More
+    (fun z hz => ⟨(hMore z hz).1,(hMore z hz).2.1,(hMore z hz).2.2.1⟩)
+    (Or.inl (fun z hz => (hMore z hz).2.2.2)) hDistinct rest
 
 theorem cover_product_pure_leaf_shifted_neighbor_preserving [Finite G] [Finite K] {p r : ℕ}
     (hp : p.Prime) (hpOdd : p % 2 = 1)
@@ -292,3 +354,4 @@ end NonorthogonalSums
 #print axioms NonorthogonalSums.cover_product_pure_leaf_shifted_neighbor_odd
 #print axioms NonorthogonalSums.cover_product_pure_leaf_shifted_neighbor_preserving
 #print axioms NonorthogonalSums.cover_product_pure_leaf_shifted_family_preserving
+#print axioms NonorthogonalSums.cover_product_pure_leaf_shifted_family_with_probes_preserving

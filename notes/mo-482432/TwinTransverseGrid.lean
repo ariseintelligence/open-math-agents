@@ -3,11 +3,24 @@ import LeafRowsShiftedHole
 
 namespace NonorthogonalSums
 
+/-- A reserved position avoids the three center levels. At level ±2
+it may share the level with a borrowed point if the corresponding slot
+cannot borrow into that horizontal row. -/
+def shiftedReservationAvailable {p : ℕ} {H C : Type*} [AddCommGroup H] [AddCommGroup C]
+    (B : Pairing (Grid p × H) C) (k l : H) (b : ZMod p) (x : Grid p × H) : Prop :=
+  x.1.2 ≠ 0 ∧ x.1.2 ≠ -1 ∧ x.1.2 ≠ 1 ∧
+    (x.1.2 = -2 →
+      let h := x.2+k+l
+      B ((0,0),h) ((0,1),k) ≠ 0 ∨ B ((0,-1),h-k) ((b,1),l) = 0) ∧
+    (x.1.2 = 2 →
+      let h := x.2-k-l
+      B ((0,0),h) ((0,1),k) ≠ 0 ∨ B ((0,-1),h-k) ((b,1),l) ≠ 0)
+
 set_option maxHeartbeats 5000000 in
 /-- Two directions in the same transverse row can be removed together with
 the horizontal direction. When an occupied upper row loses the wrong
 column, a spare point of a neighboring row is matched into row two or minus two. -/
-theorem cover_grid_with_shifted_neighbor_avoiding {p : ℕ} [NeZero p]
+theorem cover_grid_with_shifted_neighbor_avoiding_available {p : ℕ} [NeZero p]
     (pOdd : p % 2 = 1) (pLarge : 3 < p)
     {H C : Type*} [AddCommGroup H] [AddCommGroup C]
     (B : Pairing (Grid p × H) C) (alt : ∀ x, B x x = 0)
@@ -22,7 +35,7 @@ theorem cover_grid_with_shifted_neighbor_avoiding {p : ℕ} [NeZero p]
     (testW : ∀ h, B ((0,-1),h-k) ((b,1),l) ≠ 0 ∨ B ((0,1),h+k) ((b,1),l) ≠ 0)
     (tailCover : HasCover (directionStep D (Prod.snd '' T)) (active D (Prod.snd '' T)))
     (avoided : Set (Grid p × H))
-    (avoidRows : ∀ x ∈ avoided, x.1.2 ≠ 0 ∧ x.1.2 ≠ -1 ∧ x.1.2 ≠ 1 ∧ x.1.2 ≠ -2 ∧ x.1.2 ≠ 2)
+    (avoidRows : ∀ x ∈ avoided, shiftedReservationAvailable B k l b x)
     (avoidUnique : ∀ x ∈ avoided, ∀ y ∈ avoided, x.1.2 = y.1.2 → x.2 = y.2 → x = y) :
     HasCover (directionStep B (adjoinSigned ((b,1),l) (adjoinSigned ((1,0),0) (adjoinSigned ((0,1),k) T))))
       (active B (adjoinSigned ((b,1),l) (adjoinSigned ((1,0),0) (adjoinSigned ((0,1),k) T))) \ avoided) := by
@@ -324,29 +337,38 @@ theorem cover_grid_with_shifted_neighbor_avoiding {p : ℕ} [NeZero p]
         (congrArg (fun y => B y (move x.2)) hX).trans (tailTest _ _ _ he.1)
       exact ⟨move x.2,hTail _ he.1,fun hz => he.2.1 (hTest.symm.trans hz),rfl⟩
   let blocked := holes ∪ avoided
-  have holeLevel (x : Grid p × H) (hx : x ∈ holes) : x.1.2 = -2 ∨ x.1.2 = 2 := by
-    obtain ⟨h,_,rfl⟩ := hx
-    by_cases hd : down h
-    · rw [show far h = point (-2) (h-k-l) (-b) from if_pos hd]
-      exact Or.inl rfl
-    · rw [show far h = point 2 (h+k+l) b from if_neg hd]
-      exact Or.inr rfl
   have avoidZ : avoided ⊆ Z := by
     intro x hx
     have he := avoidRows x hx
     exact ⟨he.1,he.2.1,he.2.2.1⟩
-  have holeAvoidRow (x : Grid p × H) (hx : x ∈ holes) (y : Grid p × H) (hy : y ∈ avoided) :
-      x.1.2 ≠ y.1.2 := by
-    intro he
-    rcases holeLevel x hx with hn | hp
-    · exact (avoidRows y hy).2.2.2.1 (he.symm.trans hn)
-    · exact (avoidRows y hy).2.2.2.2 (he.symm.trans hp)
+  have holeAvoid (x : Grid p × H) (hx : x ∈ holes) (y : Grid p × H) (hy : y ∈ avoided)
+      (hRow : x.1.2 = y.1.2) (hSpec : x.2 = y.2) : False := by
+    obtain ⟨h,hc,rfl⟩ := hx
+    by_cases hd : down h
+    · rw [show far h = point (-2) (h-k-l) (-b) from if_pos hd] at hRow hSpec
+      have hs : y.2+k+l = h := by
+        change h-k-l = y.2 at hSpec
+        rw [← hSpec]
+        abel
+      have ready := (avoidRows y hy).2.2.2.1 hRow.symm
+      change B (mid (y.2+k+l) 0) V ≠ 0 ∨ B (low (y.2+k+l) 0) W = 0 at ready
+      rw [hs] at ready
+      exact ready.elim (fun he => he hc.2.2) hd
+    · rw [show far h = point 2 (h+k+l) b from if_neg hd] at hRow hSpec
+      have hs : y.2-k-l = h := by
+        change h+k+l = y.2 at hSpec
+        rw [← hSpec]
+        abel
+      have ready := (avoidRows y hy).2.2.2.2 hRow.symm
+      change B (mid (y.2-k-l) 0) V ≠ 0 ∨ down (y.2-k-l) at ready
+      rw [hs] at ready
+      exact ready.elim (fun he => he hc.2.2) hd
   have blockedUnique (x : Grid p × H) (hx : x ∈ blocked) (y : Grid p × H) (hy : y ∈ blocked)
       (hRow : x.1.2 = y.1.2) (hS : x.2 = y.2) : x = y := by
     rcases hx with hx | hx <;> rcases hy with hy | hy
     · exact oneHole x hx y hy hRow hS
-    · exact (holeAvoidRow x hx y hy hRow).elim
-    · exact (holeAvoidRow y hy x hx hRow.symm).elim
+    · exact (holeAvoid x hx y hy hRow hS).elim
+    · exact (holeAvoid y hy x hx hRow.symm hS.symm).elim
     · exact avoidUnique x hx y hy hRow hS
   have hZ : HasCover R (Z \ blocked) := by
     let J := {w : ZMod p × H // w.1 ≠ 0 ∧ w.1 ≠ -1 ∧ w.1 ≠ 1}
@@ -562,7 +584,7 @@ theorem cover_grid_with_shifted_neighbor_avoiding {p : ℕ} [NeZero p]
     intro ha
     rcases hx with hr | hf
     · exact (rData x hr).1.elim (avoidRows x ha).2.1 (avoidRows x ha).2.2.1
-    · exact holeAvoidRow x hf x ha rfl
+    · exact holeAvoid x hf x ha rfl rfl
   have hRestricted : active B Q \ avoided = (Remaining ∪ New) ∪ Borrowed := by
     ext x
     change (x ∈ active B Q ∧ x ∉ avoided) ↔ _
@@ -583,6 +605,31 @@ theorem cover_grid_with_shifted_neighbor_avoiding {p : ℕ} [NeZero p]
   rw [hRestricted]
   exact (hMain.union hNew (disMainNew.mono_left remainingSubset)).union hBorrow
     (Set.disjoint_union_left.mpr ⟨disMainBorrow.mono_left remainingSubset,disNewBorrow⟩)
+theorem cover_grid_with_shifted_neighbor_avoiding {p : ℕ} [NeZero p]
+    (pOdd : p % 2 = 1) (pLarge : 3 < p)
+    {H C : Type*} [AddCommGroup H] [AddCommGroup C]
+    (B : Pairing (Grid p × H) C) (alt : ∀ x, B x x = 0)
+    (D : Pairing H C) (k l : H) (b : ZMod p) (hb : b ≠ 0)
+    (T : Set (Grid p × H)) (negT : ∀ q ∈ T, -q ∈ T)
+    (lane : ∀ q ∈ T, q.1.2 = 0)
+    (tailTest : ∀ x h q, q ∈ T → B ((x,0),h) q = D h q.2)
+    (zeroU : ∀ x h, B ((x,0),h) ((1,0),0) = 0)
+    (testU : ∀ x y h, y ≠ 0 → B ((x,y),h) ((1,0),0) ≠ 0)
+    (testV : ∀ h, (∀ x, B ((x,0),h) ((0,1),k) ≠ 0) ∨
+      (∀ x, B ((x,0),h) ((0,1),k) = 0 ↔ x = 0))
+    (testW : ∀ h, B ((0,-1),h-k) ((b,1),l) ≠ 0 ∨ B ((0,1),h+k) ((b,1),l) ≠ 0)
+    (tailCover : HasCover (directionStep D (Prod.snd '' T)) (active D (Prod.snd '' T)))
+    (avoided : Set (Grid p × H))
+    (avoidRows : ∀ x ∈ avoided, x.1.2 ≠ 0 ∧ x.1.2 ≠ -1 ∧ x.1.2 ≠ 1 ∧ x.1.2 ≠ -2 ∧ x.1.2 ≠ 2)
+    (avoidUnique : ∀ x ∈ avoided, ∀ y ∈ avoided, x.1.2 = y.1.2 → x.2 = y.2 → x = y) :
+    HasCover (directionStep B (adjoinSigned ((b,1),l) (adjoinSigned ((1,0),0) (adjoinSigned ((0,1),k) T))))
+      (active B (adjoinSigned ((b,1),l) (adjoinSigned ((1,0),0) (adjoinSigned ((0,1),k) T))) \ avoided) := by
+  apply cover_grid_with_shifted_neighbor_avoiding_available pOdd pLarge B alt D k l b hb T negT lane
+    tailTest zeroU testU testV testW tailCover avoided ?_ avoidUnique
+  intro x hx
+  obtain ⟨h0,hm,hp,hm2,hp2⟩ := avoidRows x hx
+  exact ⟨h0,hm,hp,fun h => (hm2 h).elim,fun h => (hp2 h).elim⟩
+
 theorem cover_grid_with_shifted_neighbor {p : ℕ} [NeZero p]
     (pOdd : p % 2 = 1) (pLarge : 3 < p)
     {H C : Type*} [AddCommGroup H] [AddCommGroup C]
@@ -605,3 +652,4 @@ end NonorthogonalSums
 
 #print axioms NonorthogonalSums.cover_grid_with_shifted_neighbor
 #print axioms NonorthogonalSums.cover_grid_with_shifted_neighbor_avoiding
+#print axioms NonorthogonalSums.cover_grid_with_shifted_neighbor_avoiding_available

@@ -16,7 +16,7 @@ set_option maxHeartbeats 1800000 in
 points. Its translated partners occupy at most one position per row,
 and the original grid cover can avoid them when their transverse
 coordinate is outside the two neighboring rows. -/
-theorem cover_grid_with_aligned_transverse_family {p : ℕ} [NeZero p]
+theorem cover_grid_with_compatible_transverse_family {p : ℕ} [NeZero p]
     (pOdd : p % 2 = 1) (pLarge : 2 < p)
     {H C : Type*} [AddCommGroup H] [AddCommGroup C]
     (B : Pairing (Grid p × H) C) (alt : ∀ x,B x x = 0)
@@ -31,8 +31,9 @@ theorem cover_grid_with_aligned_transverse_family {p : ℕ} [NeZero p]
     (tailCover : HasCover (directionStep D (Prod.snd '' T)) (active D (Prod.snd '' T)))
     (W : Set (Grid p × H))
     (outer : ∀ w ∈ W,w.1.2 ≠ 0 ∧ w.1.2 ≠ -1)
-    (aligned : ∀ w ∈ W,w.1.2 = 1 → w.1.1 = 0 ∧
-      ∀ x h,B ((x,0),h) ((0,1),k) = 0 → x = 0)
+    (compatible : ∀ w ∈ W, w.1.2 = 1 → ∀ x h, B ((x,0),h) ((0,1),k) = 0 →
+      (∀ z, B ((z,0),h+w.2-k) ((0,1),k) ≠ 0) ∨
+      (∀ z, B ((z,0),h+w.2-k) ((0,1),k) = 0 ↔ z = x+w.1.1))
     (distinct : Set.InjOn (fun w : Grid p × H => w.1.2) W) :
     HasCover (directionStep B (adjoinSignedFamily W (adjoinSigned ((1,0),0) (adjoinSigned ((0,1),k) T))))
       (active B (adjoinSignedFamily W (adjoinSigned ((1,0),0) (adjoinSigned ((0,1),k) T)))) := by
@@ -97,16 +98,12 @@ theorem cover_grid_with_aligned_transverse_family {p : ℕ} [NeZero p]
     obtain ⟨s,hs,he⟩ := ha
     have hOne : (move s).1.2 = 1 := (shiftY _ hs).symm.trans
       (congrArg (fun x : Grid p × H => x.1.2) he)
-    obtain ⟨hw,hRoot⟩ := aligned _ (hMove _ hs).1 hOne
     have hs0 : s = ((s.1.1,0),s.2) := Prod.ext (Prod.ext rfl (atZero s hs)) rfl
-    have hx0 : s.1.1 = 0 := hRoot _ _ ((congrArg (fun x => B x V) hs0).symm.trans (atRoot s hs))
-    have ha0 : a = 0 := by
-      have hf := congrArg (fun x : Grid p × H => x.1.1) he
-      simpa only [shift,Prod.fst_add,hx0,hw,add_zero] using hf.symm
-    rcases testV h with hv | ⟨b,hb⟩
-    · exact Or.inl hv
-    · have hb0 : b = 0 := hRoot _ _ ((hb b).mpr rfl)
-      exact Or.inr (fun x => by rw [hb x,hb0,ha0])
+    have hTest : B ((s.1.1,0),s.2) V = 0 := hs0 ▸ atRoot _ hs
+    have hTarget : s.2 + (move s).2 = h+k := congrArg Prod.snd he
+    have hSpec : s.2 + (move s).2 - k = h := by rw [hTarget,add_sub_cancel_right]
+    have hColumn : s.1.1 + (move s).1.1 = a := congrArg (fun x : Grid p × H => x.1.1) he
+    simpa only [hSpec,hColumn] using compatible _ (hMove _ hs).1 hOne s.1.1 s.2 hTest
   have old := cover_pure_leaf_grid_with_upper_holes pOdd pLarge B alt D k T negT lane tailTest
     zeroU testU testV tailCover holes holeRows hCompatible oneHole
   have old' : HasCover R (active B Q \ holes) := old.mono_rel (by
@@ -151,6 +148,37 @@ theorem cover_grid_with_aligned_transverse_family {p : ℕ} [NeZero p]
   change HasCover R (active B Q')
   rw [hAll]
   exact old'.union new hDis
+
+set_option maxHeartbeats 800000 in
+theorem cover_grid_with_aligned_transverse_family {p : ℕ} [NeZero p]
+    (pOdd : p % 2 = 1) (pLarge : 2 < p)
+    {H C : Type*} [AddCommGroup H] [AddCommGroup C]
+    (B : Pairing (Grid p × H) C) (alt : ∀ x,B x x = 0)
+    (D : Pairing H C) (k : H) (T : Set (Grid p × H))
+    (negT : ∀ q ∈ T,-q ∈ T)
+    (lane : ∀ q ∈ T,q.1.2 = 0)
+    (tailTest : ∀ x h q,q ∈ T → B ((x,0),h) q = D h q.2)
+    (zeroU : ∀ x h,B ((x,0),h) ((1,0),0) = 0)
+    (testU : ∀ x y h,y ≠ 0 → B ((x,y),h) ((1,0),0) ≠ 0)
+    (testV : ∀ h,(∀ x,B ((x,0),h) ((0,1),k) ≠ 0) ∨
+      ∃ a,∀ x,B ((x,0),h) ((0,1),k) = 0 ↔ x = a)
+    (tailCover : HasCover (directionStep D (Prod.snd '' T)) (active D (Prod.snd '' T)))
+    (W : Set (Grid p × H))
+    (outer : ∀ w ∈ W,w.1.2 ≠ 0 ∧ w.1.2 ≠ -1)
+    (aligned : ∀ w ∈ W,w.1.2 = 1 → w.1.1 = 0 ∧
+      ∀ x h,B ((x,0),h) ((0,1),k) = 0 → x = 0)
+    (distinct : Set.InjOn (fun w : Grid p × H => w.1.2) W) :
+    HasCover (directionStep B (adjoinSignedFamily W (adjoinSigned ((1,0),0) (adjoinSigned ((0,1),k) T))))
+      (active B (adjoinSignedFamily W (adjoinSigned ((1,0),0) (adjoinSigned ((0,1),k) T)))) := by
+  apply cover_grid_with_compatible_transverse_family pOdd pLarge B alt D k T negT lane tailTest
+    zeroU testU testV tailCover W outer ?_ distinct
+  intro w hw hy x h hx
+  obtain ⟨hColumn,hRoot⟩ := aligned w hw hy
+  have hx0 := hRoot x h hx
+  rcases testV (h+w.2-k) with full | ⟨a,ha⟩
+  · exact Or.inl full
+  · have ha0 : a = 0 := hRoot _ _ ((ha a).mpr rfl)
+    exact Or.inr (fun z => by rw [ha z,ha0,hx0,hColumn,zero_add])
 
 set_option maxHeartbeats 1000000 in
 theorem cover_grid_with_extra_transverse_family {p : ℕ} [NeZero p]
@@ -205,3 +233,4 @@ end NonorthogonalSums
 #print axioms NonorthogonalSums.cover_grid_with_aligned_transverse_family
 #print axioms NonorthogonalSums.cover_grid_with_extra_transverse_family
 #print axioms NonorthogonalSums.cover_grid_with_extra_transverse_direction
+#print axioms NonorthogonalSums.cover_grid_with_compatible_transverse_family

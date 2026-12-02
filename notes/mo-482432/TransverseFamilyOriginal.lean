@@ -1,5 +1,6 @@
 import PureLeafReduction
 import SecondSupportBasis
+import TwinTransverseReduction
 
 namespace NonorthogonalSums
 
@@ -11,7 +12,7 @@ private theorem adjoinSigned_family_comm {X : Type*} [AddCommGroup X]
     (x ∈ Q ∨ x = u ∨ x = -u) ∨ x ∈ W ∨ x ∈ Neg.neg '' W
   tauto
 
-private theorem image_signed_family_of_neg {X Y : Type*} [AddCommGroup X] [AddCommGroup Y]
+theorem image_signed_family_of_neg {X Y : Type*} [AddCommGroup X] [AddCommGroup Y]
     (f : X → Y) (W Q : Set X) (hNeg : ∀ w ∈ W,f (-w) = -(f w)) :
     f '' adjoinSignedFamily W Q = adjoinSignedFamily (f '' W) (f '' Q) := by
   have hImage : f '' (Neg.neg '' W) = Neg.neg '' (f '' W) := by
@@ -30,7 +31,7 @@ variable {G : Type u} {K : Type v} [AddCommGroup G] [AddCommGroup K]
 set_option maxHeartbeats 1700000 in
 /-- Removing a pure direction and an aligned family of its neighbors
 preserves both pairing matrices among the remaining directions. -/
-theorem cover_product_with_aligned_neighbors_preserving [Finite G] [Finite K] {p r : ℕ}
+theorem cover_product_with_compatible_neighbors_preserving [Finite G] [Finite K] {p r : ℕ}
     (hp : p.Prime) (hpo : p % 2 = 1)
     (hG : ∀ x : G, p • x = 0) (hK : ∀ y : K, r • y = 0)
     (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
@@ -40,7 +41,7 @@ theorem cover_product_with_aligned_neighbors_preserving [Finite G] [Finite K] {p
     (hV : D u.2 v.2 = 0) (hOrth : ∀ a ∈ T, D u.2 a.2 = 0)
     (W : Set (G × K))
     (outer : ∀ a ∈ W, B u.1 a.1 ≠ 0 ∧ B u.1 a.1 ≠ -(B u.1 v.1))
-    (aligned : ∀ a ∈ W, B u.1 a.1 = B u.1 v.1 → B a.1 v.1 = 0)
+    (compatible : ∀ a ∈ W, B u.1 a.1 = B u.1 v.1 → B a.1 v.1 = 0 ∨ D a.2 v.2 ≠ 0)
     (distinct : Set.InjOn (fun a : G × K => B u.1 a.1) W)
     (orthW : ∀ a ∈ W, D u.2 a.2 = 0)
     (rest : ∀ (L : AddSubgroup G) (K' : Type v) [AddCommGroup K'] [Finite K'],
@@ -87,22 +88,146 @@ theorem cover_product_with_aligned_neighbors_preserving [Finite G] [Finite K] {p
   have hfOuter : ∀ a ∈ f '' W,B u.1 a.1 ≠ 0 ∧ B u.1 a.1 ≠ -(B u.1 (f v).1) := by
     rintro _ ⟨a,ha,rfl⟩
     simpa only [hFst a (Or.inr (Or.inl ha)),hFst v vQ] using outer a ha
-  have hfAligned : ∀ a ∈ f '' W, B u.1 a.1 = B u.1 (f v).1 → B a.1 (f v).1 = 0 := by
+  have hfCompatible : ∀ a ∈ f '' W, B u.1 a.1 = B u.1 (f v).1 →
+      B a.1 (f v).1 = 0 ∨ D' a.2 (f v).2 ≠ 0 := by
     rintro _ ⟨a,ha,rfl⟩ he
-    simp only [hFst a (Or.inr (Or.inl ha)),hFst v vQ] at he ⊢
-    exact aligned a ha he
+    have inQ : a ∈ Q := Or.inr (Or.inl ha)
+    simp only [hFst a inQ,hFst v vQ] at he
+    rcases compatible a ha he with hp | hr
+    · exact Or.inl (by simpa only [hFst a inQ,hFst v vQ] using hp)
+    · exact Or.inr (fun hz => hr ((hSecond a inQ v vQ).symm.trans hz))
   have hfDistinct : Set.InjOn (fun a : G × K' => B u.1 a.1) (f '' W) := by
     rintro _ ⟨a,ha,rfl⟩ _ ⟨b,hb,rfl⟩ he
     exact congrArg f (distinct ha hb (by
       simpa only [hFst a (Or.inr (Or.inl ha)),hFst b (Or.inr (Or.inl hb))] using he))
-  apply cover_product_pure_leaf_aligned_family_preserving hp hpo hG B D' hAltB hAltD'
-    u.1 (f v) (f '' T) hfSign hNonzero hLane (f '' W) hfOuter hfAligned hfDistinct
+  apply cover_product_pure_leaf_compatible_family_preserving hp hpo hG B D' hAltB hAltD'
+    u.1 (f v) (f '' T) hfSign hNonzero hLane (f '' W) hfOuter hfCompatible hfDistinct
   intro L g hSnd hFirst
   rw [Set.image_image]
   apply rest L K' hK' D' hAltD' (g ∘ f)
   · intro a ha
     change g (f (-a)) = -g (f a)
     rw [hNeg a (tailQ a ha),map_neg]
+  · intro a ha b hb
+    have he := hFirst (f a) ⟨a,ha,rfl⟩ (f b) ⟨b,hb,rfl⟩
+    change B (g (f a)).1.1 (g (f b)).1.1 = B a.1 b.1
+    rwa [hFst a (tailQ a ha),hFst b (tailQ b hb)] at he
+  · intro a ha b hb
+    change D' (g (f a)).2 (g (f b)).2 = D a.2 b.2
+    rw [hSnd,hSnd]
+    exact hSecond _ (tailQ a ha) _ (tailQ b hb)
+
+theorem cover_product_with_aligned_neighbors_preserving [Finite G] [Finite K] {p r : ℕ}
+    (hp : p.Prime) (hpo : p % 2 = 1)
+    (hG : ∀ x : G, p • x = 0) (hK : ∀ y : K, r • y = 0)
+    (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
+    (hAltB : ∀ x, B x x = 0) (hAltD : ∀ x, D x x = 0)
+    (u v : G × K) (T : Set (G × K)) (hNegT : ∀ a ∈ T, -a ∈ T)
+    (hPair : B u.1 v.1 ≠ 0) (tailOrth : ∀ a ∈ T, B a.1 u.1 = 0)
+    (hV : D u.2 v.2 = 0) (hOrth : ∀ a ∈ T, D u.2 a.2 = 0)
+    (W : Set (G × K))
+    (outer : ∀ a ∈ W, B u.1 a.1 ≠ 0 ∧ B u.1 a.1 ≠ -(B u.1 v.1))
+    (aligned : ∀ a ∈ W, B u.1 a.1 = B u.1 v.1 → B a.1 v.1 = 0)
+    (distinct : Set.InjOn (fun a : G × K => B u.1 a.1) W)
+    (orthW : ∀ a ∈ W, D u.2 a.2 = 0)
+    (rest : ∀ (L : AddSubgroup G) (K' : Type v) [AddCommGroup K'] [Finite K'],
+      (∀ y : K', r • y = 0) →
+      ∀ (D' : Pairing K' (ZMod r)), (∀ y, D' y y = 0) →
+      ∀ f : G × K → L × K', (∀ a ∈ T, f (-a) = -(f a)) →
+      (∀ a ∈ T, ∀ b ∈ T, B (f a).1.1 (f b).1.1 = B a.1 b.1) →
+      (∀ a ∈ T, ∀ b ∈ T, D' (f a).2 (f b).2 = D a.2 b.2) →
+      HasCover (directionStep (productPairing (pullPairing B L.subtype) D') (f '' T))
+        (active (productPairing (pullPairing B L.subtype) D') (f '' T))) :
+    HasCover (directionStep (productPairing B D) (adjoinSignedFamily W (adjoinSigned u (adjoinSigned v T))))
+      (active (productPairing B D) (adjoinSignedFamily W (adjoinSigned u (adjoinSigned v T)))) :=
+  cover_product_with_compatible_neighbors_preserving hp hpo hG hK B D hAltB hAltD
+    u v T hNegT hPair tailOrth hV hOrth W outer (fun a ha he => Or.inl (aligned a ha he))
+    distinct orthW rest
+
+set_option maxHeartbeats 2100000 in
+/-- A shifted neighbor and a family of distinct outward neighbors can be
+removed together. Both pairing matrices are kept on the remaining family. -/
+theorem cover_product_with_shifted_family_preserving [Finite G] [Finite K] {p r : ℕ}
+    (hp : p.Prime) (hpo : p % 2 = 1)
+    (hG : ∀ x : G, p • x = 0) (hK : ∀ y : K, r • y = 0)
+    (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
+    (hAltB : ∀ x, B x x = 0) (hAltD : ∀ x, D x x = 0)
+    (u v w : G × K) (T : Set (G × K)) (hNegT : ∀ z ∈ T, -z ∈ T)
+    (hPair : B u.1 v.1 ≠ 0) (hLeaf : ∀ z ∈ T, B z.1 u.1 = 0)
+    (hSame : B u.1 w.1 = B u.1 v.1) (hShift : B w.1 v.1 ≠ 0)
+    (hV : D u.2 v.2 = 0) (hW : D u.2 w.2 = 0) (hOrth : ∀ z ∈ T, D u.2 z.2 = 0)
+    (More : Set (G × K))
+    (outer : ∀ z ∈ More, B u.1 z.1 ≠ 0 ∧ B u.1 z.1 ≠ -(B u.1 v.1) ∧ B u.1 z.1 ≠ B u.1 v.1 ∧
+      B u.1 z.1 ≠ -(B u.1 v.1 + B u.1 v.1) ∧ B u.1 z.1 ≠ B u.1 v.1 + B u.1 v.1)
+    (distinct : Set.InjOn (fun z : G × K => B u.1 z.1) More) (orthMore : ∀ z ∈ More, D u.2 z.2 = 0)
+    (rest : ∀ (L : AddSubgroup G) (K' : Type v) [AddCommGroup K'] [Finite K'],
+      (∀ y : K', r • y = 0) →
+      ∀ (D' : Pairing K' (ZMod r)), (∀ y, D' y y = 0) →
+      ∀ f : G × K → L × K', (∀ a ∈ T, f (-a) = -(f a)) →
+      (∀ a ∈ T, ∀ b ∈ T, B (f a).1.1 (f b).1.1 = B a.1 b.1) →
+      (∀ a ∈ T, ∀ b ∈ T, D' (f a).2 (f b).2 = D a.2 b.2) →
+      HasCover (directionStep (productPairing (pullPairing B L.subtype) D') (f '' T))
+        (active (productPairing (pullPairing B L.subtype) D') (f '' T))) :
+    HasCover (directionStep (productPairing B D)
+        (adjoinSignedFamily More (adjoinSigned w (adjoinSigned u (adjoinSigned v T)))))
+      (active (productPairing B D)
+        (adjoinSignedFamily More (adjoinSigned w (adjoinSigned u (adjoinSigned v T))))) := by
+  let Q₀ := adjoinSigned v T
+  let Q₁ := adjoinSigned w Q₀
+  let Q := adjoinSignedFamily More Q₁
+  have vQ : v ∈ Q := Or.inl (Or.inl (Or.inr (Or.inl rfl)))
+  have wQ : w ∈ Q := Or.inl (Or.inr (Or.inl rfl))
+  have tailQ (z : G × K) (hz : z ∈ T) : z ∈ Q := Or.inl (Or.inl (Or.inl hz))
+  have moreQ (z : G × K) (hz : z ∈ More) : z ∈ Q := Or.inr (Or.inl hz)
+  have hU : ∀ z ∈ Q, D u.2 z.2 = 0 := by
+    rintro z (((ht | rfl | rfl) | rfl | rfl) | hm | ⟨a,ha,rfl⟩)
+    · exact hOrth z ht
+    · exact hV
+    · simpa only [Prod.snd_neg,map_neg,neg_eq_zero] using hV
+    · exact hW
+    · simpa only [Prod.snd_neg,map_neg,neg_eq_zero] using hW
+    · exact orthMore z hm
+    · simpa only [Prod.snd_neg,map_neg,neg_eq_zero] using orthMore a ha
+  have reorder {X : Type (max u v)} [AddCommGroup X] (a b : X) (S : Set X) :
+      adjoinSigned a (adjoinSigned b S) = adjoinSigned b (adjoinSigned a S) := by
+    rw [← adjoinSignedFamily_singleton b S,adjoinSigned_family_comm,adjoinSignedFamily_singleton]
+  rw [reorder w u (adjoinSigned v T),← adjoinSigned_family_comm]
+  change HasCover (directionStep (productPairing B D) (adjoinSigned u Q))
+    (active (productPairing B D) (adjoinSigned u Q))
+  apply cover_product_from_pure_models_preserving hK B D hAltD u Q hU
+  intro K' _ _ hK' D' hAltD' f hFst hNeg hSecond _
+  have hImage : f '' Q = adjoinSignedFamily (f '' More) (adjoinSigned (f w) (adjoinSigned (f v) (f '' T))) := by
+    change f '' adjoinSignedFamily More (adjoinSigned w (adjoinSigned v T)) = _
+    rw [image_signed_family_of_neg f More Q₁ (fun z hz => hNeg z (moreQ z hz)),
+      image_adjoinSigned_of_map_neg f w Q₀ (hNeg w wQ),
+      image_adjoinSigned_of_map_neg f v T (hNeg v vQ)]
+  rw [hImage,adjoinSigned_family_comm,reorder (u.1,0) (f w) (adjoinSigned (f v) (f '' T))]
+  have hfNeg : ∀ z ∈ f '' T, -z ∈ f '' T := by
+    rintro _ ⟨z,hz,rfl⟩
+    exact ⟨-z,hNegT _ hz,hNeg z (tailQ z hz)⟩
+  have hLane : ∀ z ∈ f '' T, B z.1 u.1 = 0 := by
+    rintro _ ⟨z,hz,rfl⟩
+    rw [hFst z (tailQ z hz)]
+    exact hLeaf z hz
+  have hfOuter : ∀ z ∈ f '' More, B u.1 z.1 ≠ 0 ∧ B u.1 z.1 ≠ -(B u.1 (f v).1) ∧
+      B u.1 z.1 ≠ B u.1 (f v).1 ∧ B u.1 z.1 ≠ -(B u.1 (f v).1+B u.1 (f v).1) ∧
+      B u.1 z.1 ≠ B u.1 (f v).1+B u.1 (f v).1 := by
+    rintro _ ⟨z,hz,rfl⟩
+    simpa only [hFst z (moreQ z hz),hFst v vQ] using outer z hz
+  have hfDistinct : Set.InjOn (fun z : G × K' => B u.1 z.1) (f '' More) := by
+    rintro _ ⟨a,ha,rfl⟩ _ ⟨b,hb,rfl⟩ he
+    change B u.1 (f a).1 = B u.1 (f b).1 at he
+    rw [hFst a (moreQ a ha),hFst b (moreQ b hb)] at he
+    exact congrArg f (distinct ha hb he)
+  apply cover_product_pure_leaf_shifted_family_preserving hp hpo hG B D' hAltB hAltD'
+    u.1 (f v) (f w) (f '' T) hfNeg (by rwa [hFst v vQ]) hLane
+    (by rwa [hFst w wQ,hFst v vQ]) (by rwa [hFst w wQ,hFst v vQ]) (f '' More) hfOuter hfDistinct
+  intro L g hSnd hFirst
+  rw [Set.image_image]
+  apply rest L K' hK' D' hAltD' (g ∘ f)
+  · intro z hz
+    change g (f (-z)) = -g (f z)
+    rw [hNeg z (tailQ z hz),map_neg]
   · intro a ha b hb
     have he := hFirst (f a) ⟨a,ha,rfl⟩ (f b) ⟨b,hb,rfl⟩
     change B (g (f a)).1.1 (g (f b)).1.1 = B a.1 b.1
@@ -308,3 +433,5 @@ end NonorthogonalSums
 #print axioms NonorthogonalSums.mo_482432_two_prime_with_aligned_neighbors
 #print axioms NonorthogonalSums.mo_482432_two_prime_with_distinct_neighbors
 #print axioms NonorthogonalSums.cover_product_with_aligned_neighbors_preserving
+#print axioms NonorthogonalSums.cover_product_with_shifted_family_preserving
+#print axioms NonorthogonalSums.cover_product_with_compatible_neighbors_preserving

@@ -8,7 +8,7 @@ def signedRemovalPlan {X : Type*} [AddCommGroup X]
     (steps : List (NeighborRemoval X)) (T : Set X) : Set X :=
   steps.foldr NeighborRemoval.add T
 
-def validRemovalPlan {X M N : Type*} [AddCommGroup X] [Zero M] [Neg M] [Zero N] [Neg N]
+def validRemovalPlan {X M N : Type*} [AddCommGroup X] [AddCommGroup M] [AddCommGroup N]
     (B : X → X → M) (D : X → X → N) (T : Set X) : List (NeighborRemoval X) → Prop
   | [] => True
   | step :: steps => step.valid B D (signedRemovalPlan steps T) ∧ validRemovalPlan B D T steps
@@ -39,7 +39,7 @@ private theorem image_signedRemovalPlan {X Y : Type*} [AddCommGroup X] [AddCommG
     rw [s.image_add S f hNeg,ih (fun x hx => hNeg x (s.tail_subset S hx))]
 
 private theorem validRemovalPlan_map {X Y M N : Type*}
-    [AddCommGroup X] [AddCommGroup Y] [Zero M] [Neg M] [Zero N] [Neg N]
+    [AddCommGroup X] [AddCommGroup Y] [AddCommGroup M] [AddCommGroup N]
     (B : X → X → M) (D : X → X → N) (B' : Y → Y → M) (D' : Y → Y → N)
     (steps : List (NeighborRemoval X)) (T : Set X) (f : X → Y)
     (h : validRemovalPlan B D T steps)
@@ -177,7 +177,7 @@ private theorem signedDirectionsOfFinset_removalPlanFinset {X : Type*} [Decidabl
 
 open OMA.S_mo_482432
 
-private theorem matrix_values_bound_of_crt_image_cover {p r n : ℕ}
+theorem matrix_values_bound_of_crt_image_cover {p r n : ℕ}
     (hp : p.Prime) (hr : r.Prime) (cop : p.Coprime r)
     (P Q : Finset (Vec (p*r) n))
     (cover : let F := vectorsCRT cop n

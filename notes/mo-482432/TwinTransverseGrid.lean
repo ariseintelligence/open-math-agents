@@ -7,7 +7,7 @@ set_option maxHeartbeats 5000000 in
 /-- Two directions in the same transverse row can be removed together with
 the horizontal direction. When an occupied upper row loses the wrong
 column, a spare point of a neighboring row is matched into row two or minus two. -/
-theorem cover_grid_with_shifted_neighbor {p : ℕ} [NeZero p]
+theorem cover_grid_with_shifted_neighbor_avoiding {p : ℕ} [NeZero p]
     (pOdd : p % 2 = 1) (pLarge : 3 < p)
     {H C : Type*} [AddCommGroup H] [AddCommGroup C]
     (B : Pairing (Grid p × H) C) (alt : ∀ x, B x x = 0)
@@ -20,9 +20,12 @@ theorem cover_grid_with_shifted_neighbor {p : ℕ} [NeZero p]
     (testV : ∀ h, (∀ x, B ((x,0),h) ((0,1),k) ≠ 0) ∨
       (∀ x, B ((x,0),h) ((0,1),k) = 0 ↔ x = 0))
     (testW : ∀ h, B ((0,-1),h-k) ((b,1),l) ≠ 0 ∨ B ((0,1),h+k) ((b,1),l) ≠ 0)
-    (tailCover : HasCover (directionStep D (Prod.snd '' T)) (active D (Prod.snd '' T))) :
+    (tailCover : HasCover (directionStep D (Prod.snd '' T)) (active D (Prod.snd '' T)))
+    (avoided : Set (Grid p × H))
+    (avoidRows : ∀ x ∈ avoided, x.1.2 ≠ 0 ∧ x.1.2 ≠ -1 ∧ x.1.2 ≠ 1 ∧ x.1.2 ≠ -2 ∧ x.1.2 ≠ 2)
+    (avoidUnique : ∀ x ∈ avoided, ∀ y ∈ avoided, x.1.2 = y.1.2 → x.2 = y.2 → x = y) :
     HasCover (directionStep B (adjoinSigned ((b,1),l) (adjoinSigned ((1,0),0) (adjoinSigned ((0,1),k) T))))
-      (active B (adjoinSigned ((b,1),l) (adjoinSigned ((1,0),0) (adjoinSigned ((0,1),k) T)))) := by
+      (active B (adjoinSigned ((b,1),l) (adjoinSigned ((1,0),0) (adjoinSigned ((0,1),k) T))) \ avoided) := by
   classical
   let : Nontrivial (ZMod p) := ZMod.nontrivial_iff.mpr (by omega)
   let U : Grid p × H := ((1,0),0)
@@ -320,11 +323,36 @@ theorem cover_grid_with_shifted_neighbor {p : ℕ} [NeZero p]
       have hTest : B x (move x.2) = D x.2 (move x.2).2 :=
         (congrArg (fun y => B y (move x.2)) hX).trans (tailTest _ _ _ he.1)
       exact ⟨move x.2,hTail _ he.1,fun hz => he.2.1 (hTest.symm.trans hz),rfl⟩
-  have hZ : HasCover R (Z \ holes) := by
+  let blocked := holes ∪ avoided
+  have holeLevel (x : Grid p × H) (hx : x ∈ holes) : x.1.2 = -2 ∨ x.1.2 = 2 := by
+    obtain ⟨h,_,rfl⟩ := hx
+    by_cases hd : down h
+    · rw [show far h = point (-2) (h-k-l) (-b) from if_pos hd]
+      exact Or.inl rfl
+    · rw [show far h = point 2 (h+k+l) b from if_neg hd]
+      exact Or.inr rfl
+  have avoidZ : avoided ⊆ Z := by
+    intro x hx
+    have he := avoidRows x hx
+    exact ⟨he.1,he.2.1,he.2.2.1⟩
+  have holeAvoidRow (x : Grid p × H) (hx : x ∈ holes) (y : Grid p × H) (hy : y ∈ avoided) :
+      x.1.2 ≠ y.1.2 := by
+    intro he
+    rcases holeLevel x hx with hn | hp
+    · exact (avoidRows y hy).2.2.2.1 (he.symm.trans hn)
+    · exact (avoidRows y hy).2.2.2.2 (he.symm.trans hp)
+  have blockedUnique (x : Grid p × H) (hx : x ∈ blocked) (y : Grid p × H) (hy : y ∈ blocked)
+      (hRow : x.1.2 = y.1.2) (hS : x.2 = y.2) : x = y := by
+    rcases hx with hx | hx <;> rcases hy with hy | hy
+    · exact oneHole x hx y hy hRow hS
+    · exact (holeAvoidRow x hx y hy hRow).elim
+    · exact (holeAvoidRow y hy x hx hRow.symm).elim
+    · exact avoidUnique x hx y hy hRow hS
+  have hZ : HasCover R (Z \ blocked) := by
     let J := {w : ZMod p × H // w.1 ≠ 0 ∧ w.1 ≠ -1 ∧ w.1 ≠ 1}
     let row (w : J) : Set (Grid p × H) :=
-      point w.1.1 w.1.2 '' {x | point w.1.1 w.1.2 x ∉ holes}
-    have hSet : (⋃ w,row w) = Z \ holes := by
+      point w.1.1 w.1.2 '' {x | point w.1.1 w.1.2 x ∉ blocked}
+    have hSet : (⋃ w,row w) = Z \ blocked := by
       ext x
       constructor
       · intro hx
@@ -336,22 +364,22 @@ theorem cover_grid_with_shifted_neighbor {p : ℕ} [NeZero p]
     apply HasCover.iUnion_of_disjoint (S := row)
     · intro w
       let f := point w.1.1 w.1.2
-      by_cases h : ∃ a,f a ∈ holes
+      by_cases h : ∃ a,f a ∈ blocked
       · obtain ⟨a,ha⟩ := h
-        have hOnly : {x | f x ∉ holes} = {x | x ≠ a} := by
+        have hOnly : {x | f x ∉ blocked} = {x | x ≠ a} := by
           ext x
           constructor
           · intro hx he
             exact hx (he.symm ▸ ha)
           · intro hx hh
-            exact hx (hInj _ _ (oneHole _ hh _ ha rfl rfl))
-        change HasCover R (f '' {x | f x ∉ holes})
+            exact hx (hInj _ _ (blockedUnique _ hh _ ha rfl rfl))
+        change HasCover R (f '' {x | f x ∉ blocked})
         rw [hOnly]
         exact (unit_cycle_single_hole pOdd a).image f (hInj _ _) (hStep _ _ w.2.1)
-      · have hAll : {x | f x ∉ holes} = Set.univ := by
+      · have hAll : {x | f x ∉ blocked} = Set.univ := by
           ext x
           exact ⟨fun _ => Set.mem_univ _,fun _ hn => h ⟨x,hn⟩⟩
-        change HasCover R (f '' {x | f x ∉ holes})
+        change HasCover R (f '' {x | f x ∉ blocked})
         rw [hAll]
         exact cover_unit_cycle.image f (hInj _ _) (hStep _ _ w.2.1)
     · intro s t hn
@@ -475,7 +503,12 @@ theorem cover_grid_with_shifted_neighbor {p : ℕ} [NeZero p]
     · exact hy.1 rfl
     · exact hy.2.1 rfl
     · exact hy.2.2 rfl
-  have hMain : HasCover R Main :=
+  let Remaining := (Y ∪ N) ∪ (Z \ blocked)
+  have remainingSubset : Remaining ⊆ Main := by
+    rintro x (hx | hx)
+    · exact Or.inl hx
+    · exact Or.inr ⟨hx.1,fun he => hx.2 (Or.inl he)⟩
+  have hMain : HasCover R Remaining :=
     (hY.union hN disYN).union hZ
       ((Set.disjoint_union_left.mpr ⟨disYZ,disNZ⟩).mono_right Set.sdiff_subset)
   have disMainNew : Disjoint Main New := by
@@ -515,11 +548,60 @@ theorem cover_grid_with_shifted_neighbor {p : ℕ} [NeZero p]
     · exact (holeOutside hf).1 (aData x ha).1
     · exact hb ((pData x hp).2.symm.trans (rData x hr).2)
     · exact (holeOutside hf).2.2 (pData x hp).1
-  change HasCover R (active B Q)
-  rw [hWhole]
-  exact (hMain.union hNew disMainNew).union hBorrow
-    (Set.disjoint_union_left.mpr ⟨disMainBorrow,disNewBorrow⟩)
-
+  have noNear (x : Grid p × H) (hx : x ∈ Y ∪ N) : x ∉ avoided := by
+    intro ha
+    rcases hx with hy | hn
+    · exact Set.disjoint_left.mp disYZ hy (avoidZ ha)
+    · exact Set.disjoint_left.mp disNZ hn (avoidZ ha)
+  have noNew (x : Grid p × H) (hx : x ∈ New) : x ∉ avoided := by
+    intro ha
+    rcases hx with hn | hp
+    · exact (avoidRows x ha).1 (aData x hn).1
+    · exact (avoidRows x ha).2.2.1 (pData x hp).1
+  have noBorrowed (x : Grid p × H) (hx : x ∈ Borrowed) : x ∉ avoided := by
+    intro ha
+    rcases hx with hr | hf
+    · exact (rData x hr).1.elim (avoidRows x ha).2.1 (avoidRows x ha).2.2.1
+    · exact holeAvoidRow x hf x ha rfl
+  have hRestricted : active B Q \ avoided = (Remaining ∪ New) ∪ Borrowed := by
+    ext x
+    change (x ∈ active B Q ∧ x ∉ avoided) ↔ _
+    rw [hWhole]
+    constructor
+    · rintro ⟨(((hx | hz) | hn) | hb),ha⟩
+      · exact Or.inl (Or.inl (Or.inl hx))
+      · exact Or.inl (Or.inl (Or.inr ⟨hz.1,fun hu => hu.elim hz.2 ha⟩))
+      · exact Or.inl (Or.inr hn)
+      · exact Or.inr hb
+    · rintro (((hx | hz) | hn) | hb)
+      · exact ⟨Or.inl (Or.inl (Or.inl hx)),noNear x hx⟩
+      · exact ⟨Or.inl (Or.inl (Or.inr ⟨hz.1,fun he => hz.2 (Or.inl he)⟩)),
+          fun he => hz.2 (Or.inr he)⟩
+      · exact ⟨Or.inl (Or.inr hn),noNew x hn⟩
+      · exact ⟨Or.inr hb,noBorrowed x hb⟩
+  change HasCover R (active B Q \ avoided)
+  rw [hRestricted]
+  exact (hMain.union hNew (disMainNew.mono_left remainingSubset)).union hBorrow
+    (Set.disjoint_union_left.mpr ⟨disMainBorrow.mono_left remainingSubset,disNewBorrow⟩)
+theorem cover_grid_with_shifted_neighbor {p : ℕ} [NeZero p]
+    (pOdd : p % 2 = 1) (pLarge : 3 < p)
+    {H C : Type*} [AddCommGroup H] [AddCommGroup C]
+    (B : Pairing (Grid p × H) C) (alt : ∀ x, B x x = 0)
+    (D : Pairing H C) (k l : H) (b : ZMod p) (hb : b ≠ 0)
+    (T : Set (Grid p × H)) (negT : ∀ q ∈ T, -q ∈ T)
+    (lane : ∀ q ∈ T, q.1.2 = 0)
+    (tailTest : ∀ x h q, q ∈ T → B ((x,0),h) q = D h q.2)
+    (zeroU : ∀ x h, B ((x,0),h) ((1,0),0) = 0)
+    (testU : ∀ x y h, y ≠ 0 → B ((x,y),h) ((1,0),0) ≠ 0)
+    (testV : ∀ h, (∀ x, B ((x,0),h) ((0,1),k) ≠ 0) ∨
+      (∀ x, B ((x,0),h) ((0,1),k) = 0 ↔ x = 0))
+    (testW : ∀ h, B ((0,-1),h-k) ((b,1),l) ≠ 0 ∨ B ((0,1),h+k) ((b,1),l) ≠ 0)
+    (tailCover : HasCover (directionStep D (Prod.snd '' T)) (active D (Prod.snd '' T))) :
+    HasCover (directionStep B (adjoinSigned ((b,1),l) (adjoinSigned ((1,0),0) (adjoinSigned ((0,1),k) T))))
+      (active B (adjoinSigned ((b,1),l) (adjoinSigned ((1,0),0) (adjoinSigned ((0,1),k) T)))) := by
+  simpa only [Set.sdiff_empty] using cover_grid_with_shifted_neighbor_avoiding pOdd pLarge
+    B alt D k l b hb T negT lane tailTest zeroU testU testV testW tailCover ∅ (by simp) (by simp)
 end NonorthogonalSums
 
 #print axioms NonorthogonalSums.cover_grid_with_shifted_neighbor
+#print axioms NonorthogonalSums.cover_grid_with_shifted_neighbor_avoiding

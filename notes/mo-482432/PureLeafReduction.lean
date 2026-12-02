@@ -43,7 +43,7 @@ set_option maxHeartbeats 2000000 in
 /-- Split off the plane determined by a pure leaf and its neighbor.
 The remaining directions have zero transverse coordinate, and their
 pairings are unchanged on the orthogonal complement. -/
-theorem cover_product_pure_leaf_aligned_family_preserving [Finite G] [Finite K] {p r : ℕ}
+theorem cover_product_pure_leaf_compatible_family_preserving [Finite G] [Finite K] {p r : ℕ}
     (hp : p.Prime) (hpOdd : p % 2 = 1) (hG : ∀ x : G,p • x = 0)
     (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
     (hAltB : ∀ x,B x x = 0) (hAltD : ∀ x,D x x = 0)
@@ -51,7 +51,7 @@ theorem cover_product_pure_leaf_aligned_family_preserving [Finite G] [Finite K] 
     (hPair : B u v.1 ≠ 0) (hLeaf : ∀ q ∈ T,B q.1 u = 0)
     (W : Set (G × K))
     (hExtra : ∀ q ∈ W,B u q.1 ≠ 0 ∧ B u q.1 ≠ -(B u v.1))
-    (aligned : ∀ q ∈ W,B u q.1 = B u v.1 → B q.1 v.1 = 0)
+    (compatible : ∀ q ∈ W, B u q.1 = B u v.1 → B q.1 v.1 = 0 ∨ D q.2 v.2 ≠ 0)
     (hDistinct : Set.InjOn (fun q : G × K => B u q.1) W)
     (rest : ∀ (L : AddSubgroup G) (f : (G × K) →+ (L × K)),
       (∀ q, (f q).2 = q.2) →
@@ -161,19 +161,35 @@ theorem cover_product_pure_leaf_aligned_family_preserving [Finite G] [Finite K] 
     exact ⟨fun h => h0 ((hValue x).trans ((congrArg φ h).trans (map_zero φ))),
       fun h => hn ((hValue x).trans ((congrArg φ h).trans
         ((map_neg φ 1).trans (congrArg Neg.neg hAxisValue.symm))))⟩
-  have hAligned (x : Grid p × (L × K)) (hx : x ∈ E ⁻¹' W) (hy : x.1.2 = 1) :
-      x.1.1 = 0 ∧ ∀ a h,P' ((a,0),h) V = 0 → a = 0 := by
-    have hv : B (E x).1 v.1 = 0 :=
-      aligned (E x) hx ((hValue x).trans ((congrArg φ hy).trans hAxisValue.symm))
-    have hColumnX : (P' x V).1 = φ x.1.1 := by rw [hP]; simp [V,k]
-    have hMatch : (P' x V).1 = 0 := by
-      change B (E x).1 (E V).1 = 0
-      rw [hE₂]
-      exact hv
-    refine ⟨hφ (hColumnX.symm.trans (hMatch.trans (map_zero φ).symm)),?_⟩
-    intro a h hZero
-    rw [hProbe] at hZero
-    exact hφ ((congrArg Prod.fst hZero).trans (map_zero φ).symm)
+  have vRoot (x : ZMod p) (h : L × K) (hz : P' ((x,0),h) V = 0) : x = 0 := by
+    rw [hProbe] at hz
+    exact hφ ((congrArg Prod.fst hz).trans (map_zero φ).symm)
+  have hCompatible (a : Grid p × (L × K)) (ha : a ∈ E ⁻¹' W) (hy : a.1.2 = 1)
+      (x : ZMod p) (h : L × K) (hz : P' ((x,0),h) V = 0) :
+      (∀ z, P' ((z,0),h+a.2-k) V ≠ 0) ∨
+      (∀ z, P' ((z,0),h+a.2-k) V = 0 ↔ z = x+a.1.1) := by
+    have sameValue : B u (E a).1 = B u v.1 :=
+      (hValue a).trans ((congrArg φ hy).trans hAxisValue.symm)
+    rcases compatible (E a) ha sameValue with hv | hv
+    · have hColumnX : (P' a V).1 = φ a.1.1 := by rw [hP]; simp [V,k]
+      have hMatch : (P' a V).1 = 0 := by
+        change B (E a).1 (E V).1 = 0
+        rwa [hE₂]
+      have ha0 : a.1.1 = 0 := hφ (hColumnX.symm.trans (hMatch.trans (map_zero φ).symm))
+      have hx0 := vRoot x h hz
+      rcases testV (h+a.2-k) with full | ⟨c,hc⟩
+      · exact Or.inl full
+      · have hc0 : c = 0 := vRoot _ _ ((hc c).mpr rfl)
+        exact Or.inr (fun z => by rw [hc z,hc0,hx0,ha0,zero_add])
+    · change D a.2.2 v.2 ≠ 0 at hv
+      left
+      intro z he
+      rw [hProbe] at hz he
+      have hv0 : D h.2 v.2 = 0 := congrArg Prod.snd hz
+      have hEval : D (h.2+a.2.2-v.2) v.2 = 0 := congrArg Prod.snd he
+      exact hv (by
+        simpa only [sub_eq_add_neg,map_add,map_neg,AddMonoidHom.add_apply,
+          AddMonoidHom.neg_apply,hv0,hAltD,neg_zero,zero_add,add_zero] using hEval)
   have hInj : Set.InjOn (fun x : Grid p × (L × K) => x.1.2) (E ⁻¹' W) := by
     intro a ha b hb he
     apply E.injective
@@ -182,8 +198,28 @@ theorem cover_product_pure_leaf_aligned_family_preserving [Finite G] [Finite K] 
   apply cover_via_addEquiv E P P'
     (adjoinSignedFamily W (adjoinSigned (u,0) (adjoinSigned v T))) (fun _ _ => rfl)
   rw [preimage_signed_family_equiv,hQ]
-  exact cover_grid_with_aligned_transverse_family hpOdd pLarge P' hAltP R k T' hNeg hLane
-    middle zeroU testU testV hRest (E ⁻¹' W) hOuter hAligned hInj
+  exact cover_grid_with_compatible_transverse_family hpOdd pLarge P' hAltP R k T' hNeg hLane
+    middle zeroU testU testV hRest (E ⁻¹' W) hOuter hCompatible hInj
+
+theorem cover_product_pure_leaf_aligned_family_preserving [Finite G] [Finite K] {p r : ℕ}
+    (hp : p.Prime) (hpOdd : p % 2 = 1) (hG : ∀ x : G,p • x = 0)
+    (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
+    (hAltB : ∀ x,B x x = 0) (hAltD : ∀ x,D x x = 0)
+    (u : G) (v : G × K) (T : Set (G × K)) (negT : ∀ q ∈ T,-q ∈ T)
+    (hPair : B u v.1 ≠ 0) (hLeaf : ∀ q ∈ T,B q.1 u = 0)
+    (W : Set (G × K))
+    (hExtra : ∀ q ∈ W,B u q.1 ≠ 0 ∧ B u q.1 ≠ -(B u v.1))
+    (aligned : ∀ q ∈ W,B u q.1 = B u v.1 → B q.1 v.1 = 0)
+    (hDistinct : Set.InjOn (fun q : G × K => B u q.1) W)
+    (rest : ∀ (L : AddSubgroup G) (f : (G × K) →+ (L × K)),
+      (∀ q, (f q).2 = q.2) →
+      (∀ q ∈ T,∀ z ∈ T, B (f q).1.1 (f z).1.1 = B q.1 z.1) →
+      HasCover (directionStep (productPairing (pullPairing B L.subtype) D) (f '' T))
+        (active (productPairing (pullPairing B L.subtype) D) (f '' T))) :
+    HasCover (directionStep (productPairing B D) (adjoinSignedFamily W (adjoinSigned (u,0) (adjoinSigned v T))))
+      (active (productPairing B D) (adjoinSignedFamily W (adjoinSigned (u,0) (adjoinSigned v T)))) :=
+  cover_product_pure_leaf_compatible_family_preserving hp hpOdd hG B D hAltB hAltD u v T negT
+    hPair hLeaf W hExtra (fun z hz he => Or.inl (aligned z hz he)) hDistinct rest
 
 theorem cover_product_pure_leaf_aligned_family [Finite G] [Finite K] {p r : ℕ}
     (hp : p.Prime) (hpOdd : p % 2 = 1) (hG : ∀ x : G,p • x = 0)
@@ -547,3 +583,4 @@ end NonorthogonalSums
 #print axioms NonorthogonalSums.mo_482432_two_prime_with_isolated_leaf
 #print axioms NonorthogonalSums.mo_482432_two_prime_with_two_distinct_neighbors
 #print axioms NonorthogonalSums.cover_product_pure_leaf_aligned_family_preserving
+#print axioms NonorthogonalSums.cover_product_pure_leaf_compatible_family_preserving

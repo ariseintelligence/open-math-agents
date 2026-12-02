@@ -12,6 +12,7 @@ inductive NeighborRemoval (X : Type*) where
   | isolated (center : X)
   | two (side : PairingSide) (center first second : X)
   | aligned (side : PairingSide) (center axis : X) (others : List X)
+  | twoSided (side : PairingSide) (center axis : X) (others : List X)
   | shifted (side : PairingSide) (center axis shifted : X) (others : List X)
 
 namespace NeighborRemoval
@@ -20,12 +21,14 @@ def directions {X : Type*} : NeighborRemoval X → List X
   | .isolated a => [a]
   | .two _ a b c => [c,a,b]
   | .aligned _ a b W => W ++ [a,b]
+  | .twoSided _ a b W => W ++ [a,b]
   | .shifted _ a b c W => W ++ [c,a,b]
 
 def map {X Y : Type*} (f : X → Y) : NeighborRemoval X → NeighborRemoval Y
   | .isolated a => .isolated (f a)
   | .two side a b c => .two side (f a) (f b) (f c)
   | .aligned side a b W => .aligned side (f a) (f b) (W.map f)
+  | .twoSided side a b W => .twoSided side (f a) (f b) (W.map f)
   | .shifted side a b c W => .shifted side (f a) (f b) (f c) (W.map f)
 
 theorem directions_map {X Y : Type*} (f : X → Y) (s : NeighborRemoval X) :
@@ -37,6 +40,7 @@ def add {X : Type*} [AddCommGroup X] (s : NeighborRemoval X) (T : Set X) : Set X
   | .isolated a => adjoinSigned a T
   | .two _ a b c => adjoinSigned c (adjoinSigned a (adjoinSigned b T))
   | .aligned _ a b W => adjoinSignedFamily {x | x ∈ W} (adjoinSigned a (adjoinSigned b T))
+  | .twoSided _ a b W => adjoinSignedFamily {x | x ∈ W} (adjoinSigned a (adjoinSigned b T))
   | .shifted _ a b c W => adjoinSignedFamily {x | x ∈ W} (adjoinSigned c (adjoinSigned a (adjoinSigned b T)))
 
 theorem mem_add_iff {X : Type*} [AddCommGroup X] (s : NeighborRemoval X) (T : Set X) (x : X) :
@@ -51,6 +55,12 @@ theorem mem_add_iff {X : Type*} [AddCommGroup X] (s : NeighborRemoval X) (T : Se
     simp only [List.mem_cons,List.not_mem_nil,or_false]
     aesop
   | aligned side a b W =>
+    change (((x ∈ T ∨ x = b ∨ x = -b) ∨ x = a ∨ x = -a) ∨
+      x ∈ W ∨ x ∈ Neg.neg '' {z | z ∈ W}) ↔
+      x ∈ T ∨ ∃ z ∈ W ++ [a,b], x = z ∨ x = -z
+    simp only [List.mem_append,List.mem_cons,List.not_mem_nil,or_false,Set.mem_image,Set.mem_ofPred_eq]
+    aesop
+  | twoSided side a b W =>
     change (((x ∈ T ∨ x = b ∨ x = -b) ∨ x = a ∨ x = -a) ∨
       x ∈ W ∨ x ∈ Neg.neg '' {z | z ∈ W}) ↔
       x ∈ T ∨ ∃ z ∈ W ++ [a,b], x = z ∨ x = -z
@@ -111,6 +121,14 @@ def alignedConditions {X M N : Type*} [Zero M] [Neg M] [Zero N]
     (∀ z ∈ W, B a z = B a b → B z b = 0 ∨ D z b ≠ 0) ∧ Set.InjOn (B a) W ∧
     ∀ z ∈ W, D a z = 0
 
+def twoSidedConditions {X M N : Type*} [Zero M] [Neg M] [Zero N]
+    (B : X → X → M) (D : X → X → N) (T : Set X) (a b : X) (W : Set X) : Prop :=
+  B a b ≠ 0 ∧ D a b = 0 ∧ (∀ z ∈ T, B z a = 0 ∧ D a z = 0) ∧
+    (∀ z ∈ W, B a z ≠ 0) ∧
+    (∀ z ∈ W, (B a z = B a b ∨ B a z = -(B a b)) → B z b = 0 ∨ D z b ≠ 0) ∧
+    (∀ x ∈ W, ∀ y ∈ W, B a x = B a b → B a y = -(B a b) → D x b = D y b → D x b = 0) ∧
+    Set.InjOn (B a) W ∧ ∀ z ∈ W, D a z = 0
+
 def shiftedConditions {X M N : Type*} [AddCommGroup M] [Zero N]
     (B : X → X → M) (D : X → X → N) (T : Set X) (a b c : X) (W : Set X) : Prop :=
   twoConditions B D T a b c ∧ B a c = B a b ∧ B c b ≠ 0 ∧
@@ -125,6 +143,8 @@ def valid {X M N : Type*} [AddCommGroup M] [AddCommGroup N]
   | .two .second a b c => twoConditions D B T a b c
   | .aligned .first a b W => alignedConditions B D T a b {x | x ∈ W}
   | .aligned .second a b W => alignedConditions D B T a b {x | x ∈ W}
+  | .twoSided .first a b W => twoSidedConditions B D T a b {x | x ∈ W}
+  | .twoSided .second a b W => twoSidedConditions D B T a b {x | x ∈ W}
   | .shifted .first a b c W => shiftedConditions B D T a b c {x | x ∈ W}
   | .shifted .second a b c W => shiftedConditions D B T a b c {x | x ∈ W}
 
@@ -160,6 +180,35 @@ private theorem map_alignedConditions {X Y M N : Type*} [Zero M] [Neg M] [Zero N
     rcases hAligned z hz he with hp | hr
     · exact Or.inl ((hB _ (hW hz) _ hb).trans hp)
     · exact Or.inr (fun h => hr ((hD _ (hW hz) _ hb).symm.trans h))
+  · rintro _ ⟨x,hx,rfl⟩ _ ⟨y,hy,rfl⟩ he
+    rw [hB _ ha _ (hW hx),hB _ ha _ (hW hy)] at he
+    exact congrArg f (hDistinct hx hy he)
+  · rintro _ ⟨z,hz,rfl⟩
+    exact (hD _ ha _ (hW hz)).trans (hOrth z hz)
+
+private theorem map_twoSidedConditions {X Y M N : Type*} [Zero M] [Neg M] [Zero N]
+    (f : X → Y) (T W S : Set X) (a b : X) (ha : a ∈ S) (hb : b ∈ S) (hT : T ⊆ S) (hW : W ⊆ S)
+    (B : X → X → M) (D : X → X → N) (B' : Y → Y → M) (D' : Y → Y → N)
+    (hB : ∀ x ∈ S, ∀ y ∈ S, B' (f x) (f y) = B x y)
+    (hD : ∀ x ∈ S, ∀ y ∈ S, D' (f x) (f y) = D x y)
+    (old : twoSidedConditions B D T a b W) :
+    twoSidedConditions B' D' (f '' T) (f a) (f b) (f '' W) := by
+  obtain ⟨hPair,hPerp,hTail,hOuter,hAligned,hReads,hDistinct,hOrth⟩ := old
+  refine ⟨(hB _ ha _ hb).symm ▸ hPair,(hD _ ha _ hb).trans hPerp,?_,?_,?_,?_,?_,?_⟩
+  · rintro _ ⟨z,hz,rfl⟩
+    exact ⟨(hB _ (hT hz) _ ha).trans (hTail z hz).1,(hD _ ha _ (hT hz)).trans (hTail z hz).2⟩
+  · rintro _ ⟨z,hz,rfl⟩
+    rw [hB _ ha _ (hW hz)]
+    exact hOuter z hz
+  · rintro _ ⟨z,hz,rfl⟩ he
+    rw [hB _ ha _ (hW hz),hB _ ha _ hb] at he
+    rcases hAligned z hz he with hp | hr
+    · exact Or.inl ((hB _ (hW hz) _ hb).trans hp)
+    · exact Or.inr (fun h => hr ((hD _ (hW hz) _ hb).symm.trans h))
+  · rintro _ ⟨x,hx,rfl⟩ _ ⟨y,hy,rfl⟩ hPos hNeg he
+    simp only [hB _ ha _ (hW hx), hB _ ha _ (hW hy), hB _ ha _ hb] at hPos hNeg
+    simp only [hD _ (hW hx) _ hb, hD _ (hW hy) _ hb] at he ⊢
+    exact hReads x hx y hy hPos hNeg he
   · rintro _ ⟨x,hx,rfl⟩ _ ⟨y,hy,rfl⟩ he
     rw [hB _ ha _ (hW hx),hB _ ha _ (hW hy)] at he
     exact congrArg f (hDistinct hx hy he)
@@ -224,6 +273,22 @@ theorem valid_map {X Y M N : Type*}
       rw [hW] at he
       exact he
     · have he := map_alignedConditions f T {z | z ∈ W} _ a b ha hb hT extras D B D' B' pD pB h
+      rw [hW] at he
+      exact he
+  | twoSided side a b W =>
+    have ha := direction a (by simp [directions])
+    have hb := direction b (by simp [directions])
+    have extras : {z | z ∈ W} ⊆ (NeighborRemoval.twoSided side a b W).add T := by
+      intro z hz
+      exact direction z (by simp [directions, show z ∈ W from hz])
+    have hW : f '' {x | x ∈ W} = {y | y ∈ W.map f} := by
+      ext y
+      simp only [Set.mem_image,Set.mem_ofPred_eq,List.mem_map]
+    cases side
+    · have he := map_twoSidedConditions f T {z | z ∈ W} _ a b ha hb hT extras B D B' D' pB pD h
+      rw [hW] at he
+      exact he
+    · have he := map_twoSidedConditions f T {z | z ∈ W} _ a b ha hb hT extras D B D' B' pD pB h
       rw [hW] at he
       exact he
   | shifted side a b c W =>

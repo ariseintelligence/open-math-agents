@@ -128,6 +128,24 @@ private theorem cover_primary_aligned [Finite G] [Finite K] {p r : ℕ}
   exact rest L K' (fun x => Subtype.ext (hG x.1)) hAnn (pullPairing B L.subtype) D'
     (fun x => hAltB x.1) hAltD' f hNeg first second
 
+private theorem cover_primary_two_sided [Finite G] [Finite K] {p r : ℕ}
+    (hp : p.Prime) (hpo : p % 2 = 1)
+    (hG : ∀ x : G, p • x = 0) (hK : ∀ x : K, r • x = 0)
+    (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
+    (hAltB : ∀ x, B x x = 0) (hAltD : ∀ x, D x x = 0)
+    (a b : G × K) (W T : Set (G × K)) (negT : ∀ x ∈ T, -x ∈ T)
+    (hValid : NeighborRemoval.twoSidedConditions (fun x y => B x.1 y.1)
+      (fun x y => D x.2 y.2) T a b W)
+    (rest : ProjectedTailCover B D T) :
+    HasCover (directionStep (productPairing B D) (adjoinSignedFamily W (adjoinSigned a (adjoinSigned b T))))
+      (active (productPairing B D) (adjoinSignedFamily W (adjoinSigned a (adjoinSigned b T)))) := by
+  obtain ⟨hB,hD,hTail,hOuter,hAlign,hReads,hDistinct,hOrth⟩ := hValid
+  apply cover_product_with_two_sided_neighbors_preserving hp hpo hG hK B D hAltB hAltD a b T
+    negT hB (fun x hx => (hTail x hx).1) hD (fun x hx => (hTail x hx).2) W hOuter hAlign hReads hDistinct hOrth
+  intro L K' _ _ hAnn D' hAltD' f hNeg first second
+  exact rest L K' (fun x => Subtype.ext (hG x.1)) hAnn (pullPairing B L.subtype) D'
+    (fun x => hAltB x.1) hAltD' f hNeg first second
+
 private theorem cover_primary_shifted [Finite G] [Finite K] {p r : ℕ}
     (hp : p.Prime) (hpo : p % 2 = 1)
     (hG : ∀ x : G, p • x = 0) (hK : ∀ x : K, r • x = 0)
@@ -192,6 +210,11 @@ theorem NeighborRemoval.cover_product [Finite G] [Finite K] {p r : ℕ}
     cases side
     · exact cover_primary_aligned hp hpo hG hK B D hAltB hAltD a b {x | x ∈ W} T negT hValid rest
     · exact bringBack (cover_primary_aligned hr hro hK hG D B hAltD hAltB a.swap b.swap
+        {x | x ∈ W.map Prod.swap} (Prod.swap '' T) negSwap swappedValid (swap_projected_tail B D T rest))
+  | twoSided side a b W =>
+    cases side
+    · exact cover_primary_two_sided hp hpo hG hK B D hAltB hAltD a b {x | x ∈ W} T negT hValid rest
+    · exact bringBack (cover_primary_two_sided hr hro hK hG D B hAltD hAltB a.swap b.swap
         {x | x ∈ W.map Prod.swap} (Prod.swap '' T) negSwap swappedValid (swap_projected_tail B D T rest))
   | shifted side a b c W =>
     cases side

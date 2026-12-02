@@ -7,6 +7,17 @@ universe u v
 
 variable {G : Type u} {K : Type v} [AddCommGroup G] [AddCommGroup K] [Finite G] [Finite K]
 
+omit [Finite G] [Finite K] in
+private theorem projected_tail_cover_empty {p r : ℕ}
+    (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r)) :
+    ProjectedTailCover B D (∅ : Set (G × K)) := by
+  intro G' K' _ _ _ _ _ _ B' D' _ _ f _ _ _
+  have hs : active (productPairing B' D') (f '' ∅) = ∅ := by
+    ext z
+    simp [active]
+  rw [hs]
+  exact HasCover.empty
+
 private theorem mem_signed_family {H : Type*} [AddCommGroup H] {z : H} {W T : Set H} :
     z ∈ adjoinSignedFamily W T ↔ z ∈ T ∨ z ∈ W ∨ -z ∈ W := by
   change (z ∈ T ∨ z ∈ W ∨ ∃ a, a ∈ W ∧ -a = z) ↔ _
@@ -137,13 +148,7 @@ theorem cover_product_two_repeated_neighbor_pairs_at_five {r : ℕ}
   classical
   have negEmpty : ∀ z ∈ (∅ : Set (G × K)), -z ∈ (∅ : Set (G × K)) := by simp
   have orthEmpty : ∀ z ∈ (∅ : Set (G × K)), B z.1 u.1 = 0 ∧ D u.2 z.2 = 0 := by simp
-  have core : ProjectedTailCover B D (∅ : Set (G × K)) := by
-    intro G' K' _ _ _ _ _ _ B' D' _ _ f _ _ _
-    have hs : active (productPairing B' D') (f '' ∅) = ∅ := by
-      ext z
-      simp [active]
-    rw [hs]
-    exact HasCover.empty
+  have core := projected_tail_cover_empty B D
   by_cases hAllowed : (B w.1 v.1 = 0 ∨ D w.2 v.2 ≠ 0) ∨ (B y.1 x.1 = 0 ∨ D y.2 x.2 ≠ 0)
   · exact cover_product_two_repeated_neighbor_pairs (by decide) hr (by decide) hro hG hK B D hAltB hAltD
       u v w x y ∅ negEmpty hA hB hAeq hBeq
@@ -248,32 +253,88 @@ theorem cover_product_two_repeated_neighbor_pairs_at_five {r : ℕ}
     | exact hAltD _
     | assumption
 
+private theorem three_nonzero_levels :
+    ∀ a b : ZMod 3, a ≠ 0 → b ≠ 0 → b = a ∨ b = -a := by decide
+
+private theorem signed_family_replace_second_of_pairs {H : Type*} [AddCommGroup H]
+    (u v w x y W Y : H) (hw : W = w ∨ W = -w) (hy : Y = y ∨ Y = -y) :
+    adjoinSignedFamily {z | z ∈ [u,v,W,x,Y]} ∅ = adjoinSignedFamily {z | z ∈ [u,v,w,x,y]} ∅ := by
+  rcases hw with rfl | rfl <;> rcases hy with rfl | rfl <;> ext z <;>
+    simp [mem_signed_family, neg_eq_iff_eq_neg, or_assoc, or_comm, or_left_comm]
+
+set_option maxHeartbeats 1700000 in
+/-- A five-direction family with two distinct repeated magnitudes admits the
+product cover for any distinct odd primes. Either sign of each repeated value
+may occur in the original family. -/
+theorem cover_product_five_two_repeated_neighbor_pairs {p r : ℕ}
+    (hp : p.Prime) (hr : r.Prime) (cop : p.Coprime r) (hpo : p % 2 = 1) (hro : r % 2 = 1)
+    (hG : ∀ a : G, p • a = 0) (hK : ∀ a : K, r • a = 0)
+    (B : Pairing G (ZMod p)) (D : Pairing K (ZMod r))
+    (hAltB : ∀ a, B a a = 0) (hAltD : ∀ a, D a a = 0)
+    (u v w x y : G × K)
+    (hA : B u.1 v.1 ≠ 0) (hB : B u.1 x.1 ≠ 0)
+    (hWmag : B u.1 w.1 = B u.1 v.1 ∨ B u.1 w.1 = -(B u.1 v.1))
+    (hYmag : B u.1 y.1 = B u.1 x.1 ∨ B u.1 y.1 = -(B u.1 x.1))
+    (hSep : B u.1 x.1 ≠ B u.1 v.1 ∧ B u.1 x.1 ≠ -(B u.1 v.1))
+    (hV : D u.2 v.2 = 0) (hW : D u.2 w.2 = 0) (hX : D u.2 x.2 = 0) (hY : D u.2 y.2 = 0) :
+    HasCover (directionStep (productPairing B D) (adjoinSignedFamily {z | z ∈ [u,v,w,x,y]} ∅))
+      (active (productPairing B D) (adjoinSignedFamily {z | z ∈ [u,v,w,x,y]} ∅)) := by
+  have orient (z : G × K) (a : ZMod p) (hm : B u.1 z.1 = a ∨ B u.1 z.1 = -a)
+      (ho : D u.2 z.2 = 0) :
+      ∃ t : G × K, (t = z ∨ t = -z) ∧ B u.1 t.1 = a ∧ D u.2 t.2 = 0 := by
+    rcases hm with pos | neg
+    · exact ⟨z, Or.inl rfl, pos, ho⟩
+    · exact ⟨-z, Or.inr rfl,
+        by simpa only [Prod.fst_neg, map_neg, neg_neg] using congrArg Neg.neg neg,
+        by simpa only [Prod.snd_neg, map_neg, neg_eq_zero] using ho⟩
+  obtain ⟨W,signW,levelW,orthW⟩ := orient w _ hWmag hW
+  obtain ⟨Y,signY,levelY,orthY⟩ := orient y _ hYmag hY
+  rw [← signed_family_replace_second_of_pairs u v w x y W Y signW signY]
+  by_cases pFive : p = 5
+  · subst p
+    exact cover_product_two_repeated_neighbor_pairs_at_five hr cop hro hG hK B D hAltB hAltD
+      u v W x Y hA hB levelW levelY hSep hV orthW hX orthY
+  by_cases pLarge : 5 < p
+  · exact cover_product_two_repeated_neighbor_pairs hp hr hpo hro hG hK B D hAltB hAltD
+      u v W x Y ∅ (by simp) hA hB levelW levelY (Or.inr (Or.inr pLarge))
+      hSep hV orthW hX orthY (by simp) (projected_tail_cover_empty B D)
+  have pThree : p = 3 := by
+    have hp2 := hp.two_le
+    omega
+  subst p
+  rcases three_nonzero_levels (B u.1 v.1) (B u.1 x.1) hA hB with same | opposite
+  · exact (hSep.1 same).elim
+  · exact (hSep.2 opposite).elim
+
 open OMA.S_mo_482432
 
 set_option maxHeartbeats 1300000 in
-/-- The original cardinality inequality at modulus five times a distinct odd prime,
-for five directions whose center sees two distinct repeated magnitudes modulo five
+/-- The original cardinality inequality at a product of distinct odd primes,
+for five directions whose center sees two distinct repeated magnitudes modulo the first prime
 and is orthogonal to every direction modulo the other prime. -/
-theorem mo_482432_two_repeated_neighbor_pairs_at_five {r n : ℕ}
-    (hr : r.Prime) (cop : Nat.Coprime 5 r) (hro : r % 2 = 1)
-    (P Q : Finset (Vec (5*r) n)) (u v w x y : Vec (5*r) n)
+theorem mo_482432_two_prime_five_two_repeated_neighbor_pairs {p r n : ℕ}
+    (hp : p.Prime) (hr : r.Prime) (cop : p.Coprime r) (hpo : p % 2 = 1) (hro : r % 2 = 1)
+    (P Q : Finset (Vec (p*r) n)) (u v w x y : Vec (p*r) n)
     (hQ : Q = [u,v,w,x,y].toFinset)
     (hA : (ZMod.chineseRemainder cop (pairing u v)).1 ≠ 0)
     (hB : (ZMod.chineseRemainder cop (pairing u x)).1 ≠ 0)
-    (hAeq : (ZMod.chineseRemainder cop (pairing u w)).1 = (ZMod.chineseRemainder cop (pairing u v)).1)
-    (hBeq : (ZMod.chineseRemainder cop (pairing u y)).1 = (ZMod.chineseRemainder cop (pairing u x)).1)
+    (hWmag : (ZMod.chineseRemainder cop (pairing u w)).1 = (ZMod.chineseRemainder cop (pairing u v)).1 ∨
+      (ZMod.chineseRemainder cop (pairing u w)).1 = -(ZMod.chineseRemainder cop (pairing u v)).1)
+    (hYmag : (ZMod.chineseRemainder cop (pairing u y)).1 = (ZMod.chineseRemainder cop (pairing u x)).1 ∨
+      (ZMod.chineseRemainder cop (pairing u y)).1 = -(ZMod.chineseRemainder cop (pairing u x)).1)
     (hSep : (ZMod.chineseRemainder cop (pairing u x)).1 ≠ (ZMod.chineseRemainder cop (pairing u v)).1 ∧
       (ZMod.chineseRemainder cop (pairing u x)).1 ≠ -(ZMod.chineseRemainder cop (pairing u v)).1)
     (hOrth : ∀ z ∈ Q, (ZMod.chineseRemainder cop (pairing u z)).2 = 0)
     (detect : ∀ z ∈ P, ∃ t ∈ Q, pairing z t ≠ 0) :
     P.card ≤ (values P Q).ncard := by
   classical
+  let : NeZero p := ⟨hp.ne_zero⟩
   let : NeZero r := ⟨hr.ne_zero⟩
   let F := vectorsCRT cop n
-  let B : Pairing (Vec 5 n) (ZMod 5) := matrixPairing
+  let B : Pairing (Vec p n) (ZMod p) := matrixPairing
   let D : Pairing (Vec r n) (ZMod r) := matrixPairing
   let L := [u,v,w,x,y]
-  let W : Set (Vec (5*r) n) := {z | z ∈ L}
+  let W : Set (Vec (p*r) n) := {z | z ∈ L}
   have hSigned : signedDirectionsOfFinset Q = adjoinSignedFamily W ∅ := by
     ext z
     rw [mem_signed_family]
@@ -292,24 +353,45 @@ theorem mo_482432_two_repeated_neighbor_pairs_at_five {r n : ℕ}
     ext z
     change (∃ a ∈ L, F a = z) ↔ _
     exact List.mem_map.symm
-  have first (a b : Vec (5*r) n) :
+  have first (a b : Vec (p*r) n) :
       B (F a).1 (F b).1 = (ZMod.chineseRemainder cop (pairing a b)).1 :=
     (congrArg Prod.fst (vectorsCRT_pairing cop a b)).symm
-  have second (b : Vec (5*r) n) (hb : b ∈ Q) :
+  have second (b : Vec (p*r) n) (hb : b ∈ Q) :
       D (F u).2 (F b).2 = 0 :=
     (congrArg Prod.snd (vectorsCRT_pairing cop u b)).symm.trans (hOrth b hb)
-  apply matrix_values_bound_of_crt_image_cover (by decide) hr cop P Q ?_ detect
+  apply matrix_values_bound_of_crt_image_cover hp hr cop P Q ?_ detect
   change HasCover (directionStep (productPairing B D) (F '' signedDirectionsOfFinset Q))
     (active (productPairing B D) (F '' signedDirectionsOfFinset Q))
   rw [hSigned, image_signed_family_of_neg F W ∅ (fun z _ => map_neg F z), hImage, Set.image_empty]
-  apply cover_product_two_repeated_neighbor_pairs_at_five hr cop hro
-    (fun a => funext (fun i => ZModModule.char_nsmul_eq_zero 5 (a i)))
+  apply cover_product_five_two_repeated_neighbor_pairs hp hr cop hpo hro
+    (fun a => funext (fun i => ZModModule.char_nsmul_eq_zero p (a i)))
     (fun a => funext (fun i => ZModModule.char_nsmul_eq_zero r (a i)))
     B D matrixPairing_alt matrixPairing_alt (F u) (F v) (F w) (F x) (F y)
-    (by rwa [first]) (by rwa [first]) (by simpa only [first] using hAeq)
-    (by simpa only [first] using hBeq) (by simpa only [first] using hSep)
+    (by rwa [first]) (by rwa [first]) (by simpa only [first] using hWmag)
+    (by simpa only [first] using hYmag) (by simpa only [first] using hSep)
   all_goals apply second; rw [hQ]; simp
 
+/-- The original cardinality inequality at modulus five times a distinct odd prime,
+for five directions whose center sees two distinct repeated magnitudes modulo five
+and is orthogonal to every direction modulo the other prime. -/
+theorem mo_482432_two_repeated_neighbor_pairs_at_five {r n : ℕ}
+    (hr : r.Prime) (cop : Nat.Coprime 5 r) (hro : r % 2 = 1)
+    (P Q : Finset (Vec (5*r) n)) (u v w x y : Vec (5*r) n)
+    (hQ : Q = [u,v,w,x,y].toFinset)
+    (hA : (ZMod.chineseRemainder cop (pairing u v)).1 ≠ 0)
+    (hB : (ZMod.chineseRemainder cop (pairing u x)).1 ≠ 0)
+    (hAeq : (ZMod.chineseRemainder cop (pairing u w)).1 = (ZMod.chineseRemainder cop (pairing u v)).1)
+    (hBeq : (ZMod.chineseRemainder cop (pairing u y)).1 = (ZMod.chineseRemainder cop (pairing u x)).1)
+    (hSep : (ZMod.chineseRemainder cop (pairing u x)).1 ≠ (ZMod.chineseRemainder cop (pairing u v)).1 ∧
+      (ZMod.chineseRemainder cop (pairing u x)).1 ≠ -(ZMod.chineseRemainder cop (pairing u v)).1)
+    (hOrth : ∀ z ∈ Q, (ZMod.chineseRemainder cop (pairing u z)).2 = 0)
+    (detect : ∀ z ∈ P, ∃ t ∈ Q, pairing z t ≠ 0) :
+    P.card ≤ (values P Q).ncard :=
+  mo_482432_two_prime_five_two_repeated_neighbor_pairs (by decide) hr cop (by decide) hro
+    P Q u v w x y hQ hA hB (Or.inl hAeq) (Or.inl hBeq) hSep hOrth detect
+
+#print axioms cover_product_five_two_repeated_neighbor_pairs
+#print axioms mo_482432_two_prime_five_two_repeated_neighbor_pairs
 #print axioms mo_482432_two_repeated_neighbor_pairs_at_five
 #print axioms cover_product_two_repeated_neighbor_pairs_at_five_with_probes
 #print axioms cover_product_two_repeated_neighbor_pairs_at_five

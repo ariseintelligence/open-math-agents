@@ -1,6 +1,9 @@
 import OMAStatements.S_oeis_a193658
 import Mathlib
 
+-- The finite-sum lemmas build on @qdrs's accepted proof. The closing argument
+-- uses a single forward-difference identity applied repeatedly to the shifts.
+
 namespace OMA.Helpers
 open OMA.S_oeis_a193658 Finset
 
@@ -104,28 +107,20 @@ theorem a_eq (n : ℕ) : a n = A 0 n := by
   simp only [Nat.add_sub_cancel, Nat.add_zero]
   rw [Nat.choose_symm hk']
 
+/-- A shift of the input sequence becomes a forward difference of its transform. -/
+theorem A_diff (s n : ℕ) : A s.succ n = A s (n + 1) - A s n := by
+  rw [A_pascal]
+  ring
+
 end OMA.Helpers
 
 open OMA.Helpers in
 theorem OMA.solution : type_of% @OMA.S_oeis_a193658.main := by
   intro n hn
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 4 := ⟨n - 4, by omega⟩
-  have e1 : m + 4 - 1 = m + 3 := by omega
-  have e2 : m + 4 - 2 = m + 2 := by omega
-  have e3 : m + 4 - 3 = m + 1 := by omega
-  have e4 : m + 4 - 4 = m := by omega
-  rw [e1, e2, e3, e4, a_eq, a_eq, a_eq, a_eq, a_eq]
-  have p00 : A 0 (m + 1) = A 1 m + A 0 m := A_pascal 0 m
-  have p01 : A 0 (m + 2) = A 1 (m + 1) + A 0 (m + 1) := A_pascal 0 (m + 1)
-  have p02 : A 0 (m + 3) = A 1 (m + 2) + A 0 (m + 2) := A_pascal 0 (m + 2)
-  have p03 : A 0 (m + 4) = A 1 (m + 3) + A 0 (m + 3) := A_pascal 0 (m + 3)
-  have p10 : A 1 (m + 1) = A 2 m + A 1 m := A_pascal 1 m
-  have p11 : A 1 (m + 2) = A 2 (m + 1) + A 1 (m + 1) := A_pascal 1 (m + 1)
-  have p12 : A 1 (m + 3) = A 2 (m + 2) + A 1 (m + 2) := A_pascal 1 (m + 2)
-  have p20 : A 2 (m + 1) = A 3 m + A 2 m := A_pascal 2 m
-  have p21 : A 2 (m + 2) = A 3 (m + 1) + A 2 (m + 1) := A_pascal 2 (m + 1)
-  have hrel := A_rel m
+  have h := A_rel m
+  simp only [A_diff] at h
+  simp only [show m + 4 - 1 = m + 3 by omega, show m + 4 - 2 = m + 2 by omega,
+    show m + 4 - 3 = m + 1 by omega, show m + 4 - 4 = m by omega, a_eq]
   push_cast
-  linear_combination hrel + p21 - ((m : ℤ) + 1) * p20 + p12 - ((m : ℤ) + 6) * p11
-    + 2 * ((m : ℤ) + 1) * p10 + p03 - ((m : ℤ) + 7) * p02 + (3 * (m : ℤ) + 8) * p01
-    - 2 * ((m : ℤ) + 1) * p00
+  linear_combination h
